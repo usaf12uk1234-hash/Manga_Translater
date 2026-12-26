@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    # 수정(2026-12): arm64 러너 부족으로 두 번 취소됨. 같은 macOS/Xcode 의 Intel 러너 사용.
+    runs-on: macos-26-intel
     timeout-minutes: 45
 
     steps:
