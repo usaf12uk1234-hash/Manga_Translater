@@ -60,6 +60,7 @@ jobs:
 
       - name: Archive (unsigned)
         run: |
+          set -o pipefail
           xcodebuild archive \
             -project "MangaTranslater.xcodeproj" \
             -scheme "MangaTranslater" \
@@ -70,7 +71,16 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee /tmp/archive.log
+
+      # 수정(2026-12): 로그인 없이도 컴파일 오류를 볼 수 있게 요약에 표시한다.
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E "error:|\*\* ARCHIVE FAILED|The following build commands failed" /tmp/archive.log \
+            | sed "s#${GITHUB_WORKSPACE}/##g" | sort -u | head -9 \
+            | while IFS= read -r line; do echo "::error::${line}"; done
 
       - name: Ad-hoc sign & package IPA
         run: |
