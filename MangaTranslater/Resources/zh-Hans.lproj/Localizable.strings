@@ -225,6 +225,7 @@
 "translation.error.noText" = "这一页没有识别到文字。可以在「设置 → 翻译」里把原文语言改成具体语言再试。";
 "translation.error.imageUnavailable" = "这一页的图片还没加载完成。";
 "translation.error.cancelled" = "翻译已取消。";
+"translation.error.timedOut" = "设备端翻译超时没有响应。请在「翻译」App 里确认语言包已下载，再试一次。";
 "translation.error.notSignedIn" = "还没有登录云服务。";
 "translation.error.quotaExceeded" = "今天的免费额度用完了（剩 %ld 页）。可以升级云服务，或改用自备密钥。";
 "translation.error.subscriptionRequired" = "云服务额度与订阅都已用尽。";
@@ -234,7 +235,8 @@
 /* 页内翻译 · 阅读器与设置（M4 第二批） */
 
 "translation.reader.toggle" = "翻译本页";
-"translation.progress.remaining" = "翻译中…剩余 %ld 页";
+"translation.progress.remaining" = "剩余 %ld 页";
+"translation.progress.lastPage" = "上一页 %.1f 秒";
 "translation.quota.upgrade" = "升级云服务";
 
 "translation.settings.title" = "翻译";

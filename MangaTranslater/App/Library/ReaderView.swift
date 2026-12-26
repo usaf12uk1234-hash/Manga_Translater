@@ -21,6 +21,8 @@
 //     `entryNotFound`，翻一页记一条失败日志毫无意义。阅读器顶部提供星标，
 //     一键加入书架后进度才会被记录。
 //
+//  수정(2026-12, 원본 aca5576 대비): 번역 단계·경과 시간 표시.
+//
 
 import SwiftUI
 import UIKit
@@ -372,11 +374,23 @@ struct ReaderView: View {
                 HStack(spacing: 6) {
                     ProgressView()
                         .controlSize(.mini)
+                    if translation.stage.isBusy {
+                        Text(translation.stage.label)
+                        if let startedAt = translation.pageStartedAt {
+                            Text(startedAt, style: .timer)
+                                .monospacedDigit()
+                                .fixedSize()
+                        }
+                    }
                     Text(String(format: L("translation.progress.remaining"), translation.remainingCount))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    if let seconds = translation.lastPageSeconds {
+                        Text(String(format: L("translation.progress.lastPage"), seconds))
+                    }
                     Spacer()
                 }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
         }
         .padding(.horizontal)

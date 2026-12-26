@@ -20,6 +20,8 @@
 //  并行度：现代 Vision API 超过 2 个并行会死锁；端上翻译会话也只支持一个，
 //  因此上限分别是 2 / 1。这是硬约束，不是调优参数。
 //
+//  수정(2026-12, 원본 aca5576 대비): 단계·소요 시간 표시, 끄기 때 기기 내 번역 대기 해제.
+//
 
 import Foundation
 import Observation
@@ -48,6 +50,12 @@ final class TranslationController {
     private(set) var pendingCount = 0
     /// 本次会话已完成的页数。
     private(set) var completedCount = 0
+    /// 가장 최근에 바뀐 처리 단계(어디서 멈췄는지 화면에서 구분하기 위함).
+    private(set) var stage: TranslationStage = .idle
+    /// 지금 처리 중인 쪽을 시작한 시각.
+    private(set) var pageStartedAt: Date?
+    /// 마지막으로 완료한 쪽의 소요 시간(초).
+    private(set) var lastPageSeconds: Double?
     /// 最近一次失败（界面显示可点掉的横幅）。
     private(set) var failureMessage: String?
     /// 额度类问题的说明（界面显示「升级云服务」入口，不打断阅读）。
@@ -183,9 +191,9 @@ final class TranslationController {
         memoryOrder.removeAll()
         cacheProbe.removeAll()
         completedCount = 0
+        lastPageSeconds = nil
         failureMessage = nil
         quotaMessage = nil
-        appleBridge.cancel()
     }
 
     /// 清掉某作品的**磁盘**译文缓存（设置页「清理译文缓存」用）。
@@ -242,6 +250,9 @@ final class TranslationController {
             running.insert(key)
             tasks[key] = Task { [weak self] in
                 await self?.process(key)
+                // 취소된 작업의 상태는 cancelPending 이 이미 비웠다. 여기서 또 비우면
+                // 끄기→켜기 직후 같은 쪽의 새 작업 기록을 지워 동시 실행 상한이 깨진다.
+                guard !Task.isCancelled else { return }
                 self?.finish(key)
             }
         }
@@ -258,11 +269,15 @@ final class TranslationController {
 
     private func cancelPending() {
         for task in tasks.values { task.cancel() }
+        // Task 취소만으로는 브리지의 continuation 이 풀리지 않는다.
+        appleBridge.cancel()
         tasks.removeAll()
         queue.removeAll()
         running.removeAll()
         jobs.removeAll()
         pendingCount = 0
+        stage = .idle
+        pageStartedAt = nil
     }
 
     private var maxConcurrent: Int {
@@ -274,6 +289,9 @@ final class TranslationController {
 
     private func process(_ key: PageTranslationKey) async {
         guard let job = jobs[key] else { return }
+        let startedAt = Date()
+        pageStartedAt = startedAt
+        stage = .recognizing
         do {
             guard let cgImage = MangaTypesetter.cgImage(of: job.image) else {
                 throw TranslationError.imageUnavailable
@@ -287,12 +305,16 @@ final class TranslationController {
             }.value
             try Task.checkCancellation()
             guard !lines.isEmpty else { throw TranslationError.noTextRecognized }
+            let recognizedAt = Date()
+            stage = .translating
 
             let translations = try await translate(lines.map(\.text))
             guard translations.count == lines.count else {
                 throw TranslationError.countMismatch(expected: lines.count, got: translations.count)
             }
             try Task.checkCancellation()
+            let translatedAt = Date()
+            stage = .rendering
 
             let translatedLines = zip(lines, translations).map { line, text in
                 MangaTranslatedLine(
@@ -314,8 +336,15 @@ final class TranslationController {
             cacheProbe[key] = true
             putMemory(rendered, for: key)
             completedCount += 1
+            let finishedAt = Date()
+            lastPageSeconds = finishedAt.timeIntervalSince(startedAt)
+            stage = .done
             if isActive { showsTranslation = true }
-            diag("翻译: 完成 \(key.description) 行=\(lines.count)")
+            diag("翻译: 完成 \(key.description) 行=\(lines.count)"
+                + String(format: " OCR=%.1fs 翻译=%.1fs 排版=%.1fs",
+                         recognizedAt.timeIntervalSince(startedAt),
+                         translatedAt.timeIntervalSince(recognizedAt),
+                         finishedAt.timeIntervalSince(translatedAt)))
         } catch is CancellationError {
             // 用户关闭或翻页丢弃，静默
         } catch {
@@ -346,6 +375,7 @@ final class TranslationController {
     private func handleFailure(_ error: Error, key: PageTranslationKey) {
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         let translationError = error as? TranslationError
+        stage = .failed(message)
         if translationError?.isQuotaRelated == true {
             // 额度问题单独呈现：界面给「升级云服务」入口，不打断阅读
             quotaMessage = message

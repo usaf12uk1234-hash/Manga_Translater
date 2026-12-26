@@ -16,6 +16,8 @@
 //  否则排版会把译文盖到错误的文字框上——这比翻错一行更糟，
 //  因此长度不符一律抛 `countMismatch` 而不是尽力对齐。
 //
+//  수정(2026-12, 원본 aca5576 대비): 시간 초과 오류 timedOut 추가.
+//
 
 import Foundation
 import AppCore
@@ -32,6 +34,8 @@ enum TranslationError: LocalizedError, Equatable {
     case noTextRecognized
     case imageUnavailable
     case cancelled
+    /// 기기 내 번역이 제한 시간 안에 끝나지 않음.
+    case timedOut
     /// 云服务未登录。
     case notSignedIn
     /// 云服务免费额度用尽。
@@ -59,6 +63,8 @@ enum TranslationError: LocalizedError, Equatable {
             return L("translation.error.imageUnavailable")
         case .cancelled:
             return L("translation.error.cancelled")
+        case .timedOut:
+            return L("translation.error.timedOut")
         case .notSignedIn:
             return L("translation.error.notSignedIn")
         case let .quotaExceeded(remaining):

@@ -225,6 +225,7 @@
 "translation.error.noText" = "No text was found on this page. Try setting a specific source language under Settings → Translation.";
 "translation.error.imageUnavailable" = "This page image has not finished loading yet.";
 "translation.error.cancelled" = "Translation was cancelled.";
+"translation.error.timedOut" = "On-device translation did not respond in time. Check that the languages are downloaded in the Translate app, then try again.";
 "translation.error.notSignedIn" = "Not signed in to the cloud service.";
 "translation.error.quotaExceeded" = "Today's free quota is used up (%ld page(s) left). Upgrade the cloud service, or use your own API key.";
 "translation.error.subscriptionRequired" = "Both cloud quota and subscription are exhausted.";
@@ -234,7 +235,8 @@
 /* Page translation · reader and settings (M4 batch 2) */
 
 "translation.reader.toggle" = "Translate page";
-"translation.progress.remaining" = "Translating… %ld page(s) left";
+"translation.progress.remaining" = "%ld page(s) left";
+"translation.progress.lastPage" = "last %.1fs";
 "translation.quota.upgrade" = "Upgrade";
 
 "translation.settings.title" = "Translation";
