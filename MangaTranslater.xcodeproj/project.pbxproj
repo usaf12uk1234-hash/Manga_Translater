@@ -36,6 +36,7 @@
 				Info.plist,
 				"MangaTranslaterTests/AppSettingsTests.swift",
 				"MangaTranslaterTests/AppleTranslationBridgeTests.swift",
+				"MangaTranslaterTests/BubbleLayoutTests.swift",
 				"MangaTranslaterTests/TestSupport.swift",
 				"MangaTranslaterTests/SourceAPIDocTests.swift",
 				"MangaTranslaterTests/LibraryStoreTests.swift",
@@ -95,6 +96,7 @@
 			membershipExceptions = (
 				"MangaTranslaterTests/AppSettingsTests.swift",
 				"MangaTranslaterTests/AppleTranslationBridgeTests.swift",
+				"MangaTranslaterTests/BubbleLayoutTests.swift",
 				"MangaTranslaterTests/TestSupport.swift",
 				"MangaTranslaterTests/SourceAPIDocTests.swift",
 				"MangaTranslaterTests/LibraryStoreTests.swift",

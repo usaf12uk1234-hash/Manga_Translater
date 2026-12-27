@@ -9,6 +9,7 @@
 //  与旧工程的差别（《开发手册》附录 B）：
 //  - 缓存键从 `(gid, page)` 泛化为 `(sourceID, mangaURL, page)`——本项目没有 gid，
 //    作品的稳定标识是「来源 + 作品地址」，阅读器只知道这三样。
+//  - 수정(2026-12, 원본 aca5576 대비): 말풍선으로 묶기 전의 줄 상자 sourceBoxes 추가.
 //  - 平台图像类型统一为 `UIImage`（只支持 iOS 18+，不再需要 AppKit 分支）。
 //
 
@@ -39,13 +40,23 @@ struct MangaTextLine: Identifiable, Sendable, Equatable, Codable {
     var isVertical: Bool
     /// Vision 置信度（0~1，用于多策略合并时择优）。
     var confidence: Float
+    /// 여러 줄을 묶은 경우 원래 줄들의 상자. nil 이면 `boundingBox` 하나.
+    var sourceBoxes: [CGRect]?
 
-    init(id: UUID = UUID(), text: String, boundingBox: CGRect, isVertical: Bool, confidence: Float = 1) {
+    init(
+        id: UUID = UUID(),
+        text: String,
+        boundingBox: CGRect,
+        isVertical: Bool,
+        confidence: Float = 1,
+        sourceBoxes: [CGRect]? = nil
+    ) {
         self.id = id
         self.text = text
         self.boundingBox = boundingBox
         self.isVertical = isVertical
         self.confidence = confidence
+        self.sourceBoxes = sourceBoxes
     }
 }
 
@@ -60,19 +71,23 @@ struct MangaTranslatedLine: Identifiable, Sendable, Equatable, Codable {
     var boundingBox: CGRect
     /// 是否竖排。
     var isVertical: Bool
+    /// 지워야 할 원문 줄들의 상자. nil 이면 `boundingBox` 하나.
+    var sourceBoxes: [CGRect]?
 
     init(
         id: UUID = UUID(),
         source: String,
         translated: String,
         boundingBox: CGRect,
-        isVertical: Bool
+        isVertical: Bool,
+        sourceBoxes: [CGRect]? = nil
     ) {
         self.id = id
         self.source = source
         self.translated = translated
         self.boundingBox = boundingBox
         self.isVertical = isVertical
+        self.sourceBoxes = sourceBoxes
     }
 }
 

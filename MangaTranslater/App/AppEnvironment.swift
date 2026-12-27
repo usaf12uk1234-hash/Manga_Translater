@@ -169,8 +169,9 @@ final class AppEnvironment {
 
         // 译文缓存与下载归档同级放在数据目录下；`Translations/` 里出现的东西
         // 永远是「可以直接显示的整页 PNG + 一份行清单」。
+        // 수정(2026-12): 배치 방식이 바뀌어 예전 그림을 재사용하지 않도록 폴더를 새로 쓴다.
         self.translationStore = translationStore ?? TranslationStore(
-            root: dataDirectory.appendingPathComponent("Translations", isDirectory: true)
+            root: dataDirectory.appendingPathComponent("Translations-v2", isDirectory: true)
         )
         self.cloud = cloud ?? CloudAccountModel(settings: settings, transport: Self.cloudTransport)
 

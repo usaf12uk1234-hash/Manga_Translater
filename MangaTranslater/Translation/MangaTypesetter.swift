@@ -13,6 +13,9 @@
 //  - 文字颜色按底色亮度自动选黑/白，避免深色底上出现黑字看不见。
 //  - 横排自动换行 + 逐级缩小字号直到能塞进框；竖排逐字竖排、必要时分列、从右往左。
 //
+//  수정(2026-12, 원본 aca5576 대비): 말풍선 폭을 쓰는 가로 배치(BubbleLayout) 추가,
+//  바탕색을 평균 대신 중앙값으로 구해 회색 상자가 남지 않게 함.
+//
 
 import Foundation
 import CoreGraphics
@@ -28,6 +31,8 @@ enum MangaTypesetter {
         var showOriginalText: Bool = false
         /// 字号缩放 0.6~1.4。
         var fontScale: CGFloat = 1.0
+        /// 세로 원문도 말풍선 안에 가로로 배치한다(한국어·영어용).
+        var prefersHorizontal: Bool = false
     }
 
     /// 把译文渲染回原图，返回带译文的整页图（失败时返回原图）。
@@ -59,8 +64,9 @@ enum MangaTypesetter {
         ctx.setShouldAntialias(true)
 
         let pageSize = CGSize(width: width, height: height)
+        let grayPage = options.prefersHorizontal ? GrayPage(sourceCG) : nil
         for line in lines {
-            draw(line: line, in: ctx, pageSize: pageSize, sourceCG: sourceCG, options: options)
+            draw(line: line, in: ctx, pageSize: pageSize, sourceCG: sourceCG, grayPage: grayPage, options: options)
         }
 
         guard let outCG = ctx.makeImage() else { return original }
@@ -74,6 +80,7 @@ enum MangaTypesetter {
         in ctx: CGContext,
         pageSize: CGSize,
         sourceCG: CGImage,
+        grayPage: GrayPage?,
         options: Options
     ) {
         let box = pixelRect(from: line.boundingBox, pageSize: pageSize)
@@ -87,16 +94,24 @@ enum MangaTypesetter {
             background = CGColor(red: 1, green: 1, blue: 1, alpha: 1)
         }
 
-        // 盖框
-        let path = CGPath(
-            roundedRect: padded,
-            cornerWidth: min(6, padded.width * 0.15),
-            cornerHeight: min(6, padded.height * 0.15),
-            transform: nil
-        )
-        ctx.addPath(path)
+        // 盖框（묶은 줄은 줄마다 지워 말풍선 밖 그림을 덮지 않는다）
+        let sourceBoxes = (line.sourceBoxes ?? [line.boundingBox]).map { pixelRect(from: $0, pageSize: pageSize) }
+        // 가로 배치에서는 말풍선 테두리를 깎지 않도록 위아래 여유를 줄인다
+        let verticalPadding: CGFloat = options.prefersHorizontal ? 0.02 : 0.06
         ctx.setFillColor(background)
-        ctx.fillPath()
+        for sourceBox in sourceBoxes {
+            let cover = sourceBox.insetBy(
+                dx: -max(2, sourceBox.width * 0.08),
+                dy: -max(2, sourceBox.height * verticalPadding)
+            )
+            ctx.addPath(CGPath(
+                roundedRect: cover,
+                cornerWidth: min(6, cover.width * 0.15),
+                cornerHeight: min(6, cover.height * 0.15),
+                transform: nil
+            ))
+            ctx.fillPath()
+        }
 
         // 文字颜色跟随底色明暗
         let textColor = luminance(of: background) > 0.6
@@ -104,7 +119,18 @@ enum MangaTypesetter {
             : CGColor(red: 1, green: 1, blue: 1, alpha: 1)
         let scale = max(0.3, min(1.5, options.fontScale))
 
-        if line.isVertical {
+        if options.prefersHorizontal {
+            let thickness = sourceBoxes.map { min($0.width, $0.height) }.sorted()[sourceBoxes.count / 2]
+            drawInBubble(
+                text: line.translated,
+                in: ctx,
+                box: box,
+                page: grayPage,
+                background: Int((luminance(of: background) * 255).rounded()),
+                maxFontSize: thickness * 1.15 * scale,
+                color: textColor
+            )
+        } else if line.isVertical {
             drawVertical(text: line.translated, in: ctx, box: padded, color: textColor, scale: scale)
         } else {
             drawHorizontal(text: line.translated, in: ctx, box: padded, color: textColor, scale: scale)
@@ -112,6 +138,46 @@ enum MangaTypesetter {
 
         if options.showOriginalText, !line.source.isEmpty {
             drawOriginalAnnotation(text: line.source, in: ctx, box: padded, color: textColor, scale: scale)
+        }
+    }
+
+    // MARK: - 말풍선 안 가로 배치
+
+    private static func drawInBubble(
+        text: String,
+        in ctx: CGContext,
+        box: CGRect,
+        page: GrayPage?,
+        background: Int,
+        maxFontSize: CGFloat,
+        color: CGColor
+    ) {
+        guard text.contains(where: { !$0.isWhitespace }) else { return }
+        // 폭은 큰 크기로 한 번만 재고 비례로 계산한다(크기마다 다시 재면 느리다)
+        let reference: CGFloat = 100
+        func width(_ string: String, size: CGFloat) -> CGFloat {
+            let line = CTLineCreateWithAttributedString(attributedString(string, fontSize: size, color: color))
+            return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        }
+        let unitLineHeight = lineHeight(of: attributedString("가", fontSize: reference, color: color)) / reference
+        let fit = BubbleLayout.bestFit(
+            text: text,
+            box: box,
+            page: page,
+            background: background,
+            maxFontSize: maxFontSize,
+            lineHeight: unitLineHeight,
+            unitWidth: { width($0, size: reference) / reference }
+        )
+
+        let step = unitLineHeight * fit.fontSize
+        var baseline = fit.rect.midY + CGFloat(fit.lines.count) * step / 2 - step * 0.75
+        for string in fit.lines {
+            let line = CTLineCreateWithAttributedString(attributedString(string, fontSize: fit.fontSize, color: color))
+            let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            ctx.textPosition = CGPoint(x: fit.rect.midX - lineWidth / 2, y: baseline)
+            CTLineDraw(line, ctx)
+            baseline -= step
         }
     }
 
@@ -240,10 +306,11 @@ enum MangaTypesetter {
 
     // MARK: - 颜色采样
 
-    /// 取文字框「外圈」的平均色作为底色（避开框内的文字像素）。
+    /// 取文字框「外圈」的中位色作为底色（평균은 글자 획의 검정이 섞여 회색이 된다）。
     private static func borderAverageColor(cgImage: CGImage, box: CGRect) -> CGColor {
         let pageBounds = CGRect(x: 0, y: 0, width: CGFloat(cgImage.width), height: CGFloat(cgImage.height))
-        let outer = box.insetBy(dx: -3, dy: -3).intersection(pageBounds)
+        let margin = max(3, min(box.width, box.height) * 0.12)
+        let outer = box.insetBy(dx: -margin, dy: -margin).intersection(pageBounds)
         guard outer.width > 2, outer.height > 2 else {
             return CGColor(red: 1, green: 1, blue: 1, alpha: 1)
         }
@@ -254,10 +321,9 @@ enum MangaTypesetter {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
 
-        var sumR = 0.0
-        var sumG = 0.0
-        var sumB = 0.0
-        var count = 0.0
+        var reds: [UInt8] = []
+        var greens: [UInt8] = []
+        var blues: [UInt8] = []
         buffer.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress,
                   let small = CGContext(
@@ -284,15 +350,17 @@ enum MangaTypesetter {
                     // 只取外圈 3 像素
                     guard x < 3 || y < 3 || x >= side - 3 || y >= side - 3 else { continue }
                     let idx = (y * side + x) * 4
-                    sumR += Double(pixels[idx]) / 255.0
-                    sumG += Double(pixels[idx + 1]) / 255.0
-                    sumB += Double(pixels[idx + 2]) / 255.0
-                    count += 1
+                    reds.append(pixels[idx])
+                    greens.append(pixels[idx + 1])
+                    blues.append(pixels[idx + 2])
                 }
             }
         }
-        guard count > 0 else { return CGColor(red: 1, green: 1, blue: 1, alpha: 1) }
-        return CGColor(red: sumR / count, green: sumG / count, blue: sumB / count, alpha: 1)
+        guard !reds.isEmpty else { return CGColor(red: 1, green: 1, blue: 1, alpha: 1) }
+        func median(_ values: [UInt8]) -> CGFloat { CGFloat(values.sorted()[values.count / 2]) / 255 }
+        let color = CGColor(red: median(reds), green: median(greens), blue: median(blues), alpha: 1)
+        // 거의 흰 종이는 완전한 흰색으로 맞춰 지운 자국이 보이지 않게 한다
+        return luminance(of: color) > 0.94 ? CGColor(red: 1, green: 1, blue: 1, alpha: 1) : color
     }
 
     // MARK: - 工具

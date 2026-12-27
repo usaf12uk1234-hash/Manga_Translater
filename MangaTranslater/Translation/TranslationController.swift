@@ -20,7 +20,8 @@
 //  并行度：现代 Vision API 超过 2 个并行会死锁；端上翻译会话也只支持一个，
 //  因此上限分别是 2 / 1。这是硬约束，不是调优参数。
 //
-//  수정(2026-12, 원본 aca5576 대비): 단계·소요 시간 표시, 끄기 때 기기 내 번역 대기 해제.
+//  수정(2026-12, 원본 aca5576 대비): 단계·소요 시간 표시, 끄기 때 기기 내 번역 대기 해제,
+//  말풍선 단위 번역.
 //
 
 import Foundation
@@ -301,7 +302,11 @@ final class TranslationController {
             // OCR 放到后台线程：Vision 是 CPU 密集的，占住主线程会让翻页卡顿
             let recognizer = makeRecognizer(settings.sourceLanguage, settings.usesLineDropFallback)
             let lines: [MangaTextLine] = try await Task.detached(priority: .userInitiated) {
-                try await recognizer.recognizeLines(in: cgImage)
+                let recognized = try await recognizer.recognizeLines(in: cgImage)
+                return TextLineGrouper.group(
+                    recognized,
+                    pageSize: CGSize(width: cgImage.width, height: cgImage.height)
+                )
             }.value
             try Task.checkCancellation()
             guard !lines.isEmpty else { throw TranslationError.noTextRecognized }
@@ -321,13 +326,16 @@ final class TranslationController {
                     source: line.text,
                     translated: text,
                     boundingBox: line.boundingBox,
-                    isVertical: line.isVertical
+                    isVertical: line.isVertical,
+                    sourceBoxes: line.sourceBoxes
                 )
             }
             let options = MangaTypesetter.Options(
                 useSampledBackground: settings.translationUsesSampledBackground,
                 showOriginalText: settings.translationShowsOriginalText,
-                fontScale: CGFloat(settings.fontScale)
+                fontScale: CGFloat(settings.fontScale),
+                // 한국어·영어는 세로로 쓰면 읽기 어렵다. 중국어·일본어는 원래 방식을 유지한다.
+                prefersHorizontal: settings.targetLanguage == .korean || settings.targetLanguage == .english
             )
             let rendered = MangaTypesetter.render(original: job.image, lines: translatedLines, options: options)
 
