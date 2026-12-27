@@ -346,7 +346,9 @@ final class TranslationController {
             }.value
             try Task.checkCancellation()
             guard !lines.isEmpty else { throw TranslationError.noTextRecognized }
-            if sourceLanguage == .auto, detectedSource == .japanese { knownSource[job.manga.id] = .japanese }
+            if sourceLanguage == .auto, SourceLanguageGuess.containsKana(lines.map(\.text)) {
+                knownSource[job.manga.id] = .japanese
+            }
             let recognizedAt = Date()
             stage = .translating
 
