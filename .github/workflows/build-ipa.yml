@@ -229,6 +229,26 @@ jobs:
           # 守卫：一条都没跑（选择器写坏 / 构建失败被吞掉）必须红
           grep -qE "Test run with [0-9]{3,} tests" /tmp/unit-tests.log
 
+      # 수정(2026-12): 느린 러너에서는 병렬 실행 중 시간 검사 테스트가 실패할 수 있다.
+      # 해당 묶음만 따로 돌려 실제 오류인지 구분한다. 전체 결과는 그대로 실패로 남는다.
+      - name: Rerun timing-sensitive suites alone
+        if: failure()
+        run: |
+          set -o pipefail
+          for suite in TranslationControllerTests AppleTranslationBridgeTests JSSourceRuntimeTests; do
+            xcodebuild test \
+              -project "MangaTranslater.xcodeproj" \
+              -scheme "MangaTranslater" \
+              -destination "id=${{ steps.sim.outputs.udid }}" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              -only-testing:MangaTranslaterTests/$suite \
+              2>&1 | tee /tmp/rerun.log || true
+            line=$(grep -E "recorded an issue|Test run with" /tmp/rerun.log | cut -c1-300 | head -8 | awk '{printf "%s%%0A", $0}')
+            echo "::notice::[단독 재실행] ${suite}: ${line}"
+          done
+
       # 수정(2026-12): 로그인 없이도 실패한 테스트를 볼 수 있게 요약에 표시한다.
       - name: Report test failures
         if: failure()
