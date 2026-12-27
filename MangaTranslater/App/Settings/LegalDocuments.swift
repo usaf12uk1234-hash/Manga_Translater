@@ -596,6 +596,8 @@ enum LegalText {
     |---|---|---|
     | GRDB.swift | MIT | Local database for the library and reading progress |
     | SwiftSoup | MIT | HTML parsing for source scripts (the `html` bridge) |
+    | ONNX Runtime 1.28.0 | MIT | Runs the on-device manga text recognition model |
+    | manga-ocr-charspot-small | Apache-2.0 | On-device manga text recognition model (part of its training data is declared CC BY-NC-SA 4.0; see its NOTICE) |
 
     Each component is governed by its own licence. The full list, with links, is kept in
     `NOTICE` and `docs/architecture.md`.
@@ -656,6 +658,8 @@ enum LegalText {
     |---|---|---|
     | GRDB.swift | MIT | 书架与阅读进度的本地数据库 |
     | SwiftSoup | MIT | 源脚本的 HTML 解析（`html` 桥） |
+    | ONNX Runtime 1.28.0 | MIT | 运行端上漫画文字识别模型 |
+    | manga-ocr-charspot-small | Apache-2.0 | 端上漫画文字识别模型（部分训练数据声明为 CC BY-NC-SA 4.0，详见其 NOTICE） |
 
     各组件分别适用其自身许可。完整清单与其原文链接见仓库 `NOTICE` 与
     `docs/architecture.md`。

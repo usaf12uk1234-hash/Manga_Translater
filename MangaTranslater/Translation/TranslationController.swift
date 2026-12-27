@@ -21,7 +21,7 @@
 //  因此上限分别是 2 / 1。这是硬约束，不是调优参数。
 //
 //  수정(2026-12, 원본 aca5576 대비): 단계·소요 시간 표시, 끄기 때 기기 내 번역 대기 해제,
-//  말풍선 단위 번역.
+//  말풍선 단위 번역, 만화 전용 모델로 다시 읽기, 화·언어·엔진별 캐시.
 //
 
 import Foundation
@@ -71,11 +71,14 @@ final class TranslationController {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let resolver: Resolver
     @ObservationIgnored private let makeRecognizer: RecognizerFactory
+    /// 말풍선을 만화 전용 모델로 다시 읽는다. nil 이면 Vision 글자를 그대로 쓴다.
+    @ObservationIgnored private let bubbleReader: BubbleTextReading?
 
     // MARK: 内部状态
 
     private struct Job {
         let manga: Manga
+        let chapterID: String
         let page: Int
         let image: PlatformImage
     }
@@ -97,7 +100,8 @@ final class TranslationController {
         settings: AppSettings,
         resolver: @escaping Resolver,
         appleBridge: AppleTranslationBridge? = nil,
-        makeRecognizer: RecognizerFactory? = nil
+        makeRecognizer: RecognizerFactory? = nil,
+        bubbleReader: BubbleTextReading? = nil
     ) {
         self.store = store
         self.settings = settings
@@ -107,6 +111,7 @@ final class TranslationController {
         // 默认实参在调用方求值，而 `defaultRecognizer` 是主 actor 隔离的静态成员，
         // 写成默认实参会被并发检查拒绝。
         self.makeRecognizer = makeRecognizer ?? Self.defaultRecognizer
+        self.bubbleReader = bubbleReader
     }
 
     /// 生产环境的识别器：原图直接识别，语言与漏行兜底取自设置。
@@ -123,9 +128,21 @@ final class TranslationController {
     /// 还剩多少页没译完（进度浮层文案用）。
     var remainingCount: Int { pendingCount }
 
+    /// 현재 언어·엔진 설정에서의 캐시 키.
+    private func makeKey(_ manga: Manga, _ chapterID: String, _ page: Int) -> PageTranslationKey {
+        PageTranslationKey(
+            manga: manga,
+            chapterID: chapterID,
+            page: page,
+            source: settings.sourceLanguage,
+            target: settings.targetLanguage,
+            backend: settings.translationBackend
+        )
+    }
+
     /// 这一页是否已有译文（内存或缓存）。
-    func hasTranslation(for manga: Manga, page: Int) -> Bool {
-        let key = PageTranslationKey(manga: manga, page: page)
+    func hasTranslation(for manga: Manga, chapterID: String = "", page: Int) -> Bool {
+        let key = makeKey(manga, chapterID, page)
         if memory[key] != nil { return true }
         if let probed = cacheProbe[key] { return probed }
         let exists = store.contains(key)
@@ -134,9 +151,11 @@ final class TranslationController {
     }
 
     /// 展示用图片：显示译文且该页已有译文时返回译文图，否则返回原图。
-    func displayImage(for manga: Manga, page: Int, original: PlatformImage?) -> PlatformImage? {
+    func displayImage(
+        for manga: Manga, chapterID: String = "", page: Int, original: PlatformImage?
+    ) -> PlatformImage? {
         guard showsTranslation else { return original }
-        let key = PageTranslationKey(manga: manga, page: page)
+        let key = makeKey(manga, chapterID, page)
         if let cached = memory[key] {
             touchMemory(key)
             return cached
@@ -158,7 +177,7 @@ final class TranslationController {
 
     // MARK: - 顶部按钮：开 / 关连续翻译
 
-    func toggle(manga: Manga, currentPage: Int, preloaded: [Int: PlatformImage]) {
+    func toggle(manga: Manga, chapterID: String = "", currentPage: Int, preloaded: [Int: PlatformImage]) {
         if isActive {
             isActive = false
             showsTranslation = false
@@ -167,19 +186,24 @@ final class TranslationController {
             isActive = true
             showsTranslation = true
             failureMessage = nil
-            enqueuePreloaded(manga: manga, currentPage: currentPage, preloaded: preloaded)
+            enqueuePreloaded(manga: manga, chapterID: chapterID, currentPage: currentPage, preloaded: preloaded)
         }
     }
 
     // MARK: - 翻页：补齐队列
 
-    func onVisiblePageChanged(manga: Manga, currentPage: Int, preloaded: [Int: PlatformImage]) {
+    func onVisiblePageChanged(
+        manga: Manga, chapterID: String = "", currentPage: Int, preloaded: [Int: PlatformImage]
+    ) {
         guard isActive else { return }
         // 丢掉已经翻过去的页：释放内存，也避免把额度花在不会看的页上
-        let stale = queue.filter { (jobs[$0]?.page ?? 0) < currentPage }
+        let stale = queue.filter { key in
+            guard let job = jobs[key] else { return true }
+            return job.page < currentPage || job.chapterID != chapterID
+        }
         queue.removeAll { stale.contains($0) }
         for key in stale { jobs[key] = nil }
-        enqueuePreloaded(manga: manga, currentPage: currentPage, preloaded: preloaded)
+        enqueuePreloaded(manga: manga, chapterID: chapterID, currentPage: currentPage, preloaded: preloaded)
     }
 
     /// 退出阅读器：取消全部在跑的任务并清掉内存状态。**磁盘缓存保留**
@@ -217,7 +241,9 @@ final class TranslationController {
 
     // MARK: - 入队
 
-    private func enqueuePreloaded(manga: Manga, currentPage: Int, preloaded: [Int: PlatformImage]) {
+    private func enqueuePreloaded(
+        manga: Manga, chapterID: String, currentPage: Int, preloaded: [Int: PlatformImage]
+    ) {
         let window = settings.translationPrefetchWindow
         let lower = currentPage - window
         let upper = currentPage + window
@@ -230,16 +256,16 @@ final class TranslationController {
             }
         for page in pages {
             guard let image = preloaded[page] else { continue }
-            enqueue(manga: manga, page: page, image: image)
+            enqueue(manga: manga, chapterID: chapterID, page: page, image: image)
         }
         pump()
     }
 
-    private func enqueue(manga: Manga, page: Int, image: PlatformImage) {
-        let key = PageTranslationKey(manga: manga, page: page)
+    private func enqueue(manga: Manga, chapterID: String, page: Int, image: PlatformImage) {
+        let key = makeKey(manga, chapterID, page)
         if memory[key] != nil || cacheProbe[key] == true { return }
         if jobs[key] != nil || running.contains(key) { return }
-        jobs[key] = Job(manga: manga, page: page, image: image)
+        jobs[key] = Job(manga: manga, chapterID: chapterID, page: page, image: image)
         queue.append(key)
     }
 
@@ -300,13 +326,16 @@ final class TranslationController {
             try Task.checkCancellation()
 
             // OCR 放到后台线程：Vision 是 CPU 密集的，占住主线程会让翻页卡顿
-            let recognizer = makeRecognizer(settings.sourceLanguage, settings.usesLineDropFallback)
+            let sourceLanguage = settings.sourceLanguage
+            let recognizer = makeRecognizer(sourceLanguage, settings.usesLineDropFallback)
+            let bubbleReader = self.bubbleReader
             let lines: [MangaTextLine] = try await Task.detached(priority: .userInitiated) {
                 let recognized = try await recognizer.recognizeLines(in: cgImage)
-                return TextLineGrouper.group(
+                let bubbles = TextLineGrouper.group(
                     recognized,
                     pageSize: CGSize(width: cgImage.width, height: cgImage.height)
                 )
+                return bubbleReader?.reread(bubbles, in: cgImage, source: sourceLanguage) ?? bubbles
             }.value
             try Task.checkCancellation()
             guard !lines.isEmpty else { throw TranslationError.noTextRecognized }
@@ -340,6 +369,8 @@ final class TranslationController {
             let rendered = MangaTypesetter.render(original: job.image, lines: translatedLines, options: options)
 
             try Task.checkCancellation()
+            // 처리하는 사이 언어·엔진을 바꿨으면 어느 설정의 결과인지 알 수 없으므로 저장하지 않는다.
+            guard key == makeKey(job.manga, job.chapterID, job.page) else { throw CancellationError() }
             store.store(image: rendered, lines: translatedLines, for: key)
             cacheProbe[key] = true
             putMemory(rendered, for: key)

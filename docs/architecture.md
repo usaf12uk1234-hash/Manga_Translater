@@ -398,6 +398,8 @@ MangaTranslater/
 | 依赖 | 用途 | 许可证 | 状态 |
 |---|---|---|---|
 | GRDB.swift | 本地数据库（书架 / 历史 / 下载） | MIT | **已引入**（`Packages/AppDatabase`，`from: 7.11.0`） |
+| ONNX Runtime 1.28.0 | 端上漫画文字识别的推理引擎（构建时由 `.github/scripts/fetch_onnxruntime.sh` 获取） | MIT | **已引入**（`Packages/MangaOCR`） |
+| manga-ocr-charspot-small | 端上漫画文字识别模型 | Apache-2.0 | **已引入**（`Packages/MangaOCR`） |
 | SwiftSoup | 源脚本 HTML 解析桥 | MIT | **不引入**：HTML 解析与 CSS 选择器已零依赖自研（见 §3.12），少一个依赖就少一份供应链风险 |
 
 引入新依赖前请同步更新本表、`NOTICE` 与 `README`。

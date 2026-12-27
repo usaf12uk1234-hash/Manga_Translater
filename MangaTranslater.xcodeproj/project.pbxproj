@@ -12,6 +12,7 @@
 		ABCDEF000000000000000073 /* SourceEngine in Frameworks */ = {isa = PBXBuildFile; productRef = ABCDEF000000000000000063 /* SourceEngine */; };
 		ABCDEF000000000000000074 /* ComicDownload in Frameworks */ = {isa = PBXBuildFile; productRef = ABCDEF000000000000000064 /* ComicDownload */; };
 		ABCDEF000000000000000075 /* AppDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = ABCDEF000000000000000065 /* AppDatabase */; };
+		ABCDEF000000000000000076 /* MangaOCR in Frameworks */ = {isa = PBXBuildFile; productRef = ABCDEF000000000000000066 /* MangaOCR */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,6 +38,7 @@
 				"MangaTranslaterTests/AppSettingsTests.swift",
 				"MangaTranslaterTests/AppleTranslationBridgeTests.swift",
 				"MangaTranslaterTests/BubbleLayoutTests.swift",
+				"MangaTranslaterTests/MangaOCRTests.swift",
 				"MangaTranslaterTests/TestSupport.swift",
 				"MangaTranslaterTests/SourceAPIDocTests.swift",
 				"MangaTranslaterTests/LibraryStoreTests.swift",
@@ -97,6 +99,7 @@
 				"MangaTranslaterTests/AppSettingsTests.swift",
 				"MangaTranslaterTests/AppleTranslationBridgeTests.swift",
 				"MangaTranslaterTests/BubbleLayoutTests.swift",
+				"MangaTranslaterTests/MangaOCRTests.swift",
 				"MangaTranslaterTests/TestSupport.swift",
 				"MangaTranslaterTests/SourceAPIDocTests.swift",
 				"MangaTranslaterTests/LibraryStoreTests.swift",
@@ -175,6 +178,7 @@
 				ABCDEF000000000000000073 /* SourceEngine in Frameworks */,
 				ABCDEF000000000000000072 /* ComicNet in Frameworks */,
 				ABCDEF000000000000000071 /* AppCore in Frameworks */,
+				ABCDEF000000000000000076 /* MangaOCR in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -230,6 +234,7 @@
 				ABCDEF000000000000000063 /* SourceEngine */,
 				ABCDEF000000000000000064 /* ComicDownload */,
 				ABCDEF000000000000000065 /* AppDatabase */,
+				ABCDEF000000000000000066 /* MangaOCR */,
 			);
 			productName = MangaTranslater;
 			productReference = ABCDEF000000000000000011 /* MangaTranslater.app */;
@@ -291,6 +296,7 @@
 				ABCDEF000000000000000053 /* XCLocalSwiftPackageReference "Packages/SourceEngine" */,
 				ABCDEF000000000000000054 /* XCLocalSwiftPackageReference "Packages/ComicDownload" */,
 				ABCDEF000000000000000055 /* XCLocalSwiftPackageReference "Packages/AppDatabase" */,
+				ABCDEF000000000000000056 /* XCLocalSwiftPackageReference "Packages/MangaOCR" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = ABCDEF000000000000000003 /* Products */;
@@ -629,6 +635,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/AppDatabase;
 		};
+		ABCDEF000000000000000056 /* XCLocalSwiftPackageReference "Packages/MangaOCR" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/MangaOCR;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -656,6 +666,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = ABCDEF000000000000000055 /* XCLocalSwiftPackageReference "Packages/AppDatabase" */;
 			productName = AppDatabase;
+		};
+		ABCDEF000000000000000066 /* MangaOCR */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = ABCDEF000000000000000056 /* XCLocalSwiftPackageReference "Packages/MangaOCR" */;
+			productName = MangaOCR;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

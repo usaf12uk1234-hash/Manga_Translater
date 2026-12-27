@@ -21,7 +21,7 @@
 //     `entryNotFound`，翻一页记一条失败日志毫无意义。阅读器顶部提供星标，
 //     一键加入书架后进度才会被记录。
 //
-//  수정(2026-12, 원본 aca5576 대비): 번역 단계·경과 시간 표시.
+//  수정(2026-12, 원본 aca5576 대비): 번역 단계·경과 시간 표시, 화별로 번역 구분.
 //
 
 import SwiftUI
@@ -246,7 +246,9 @@ struct ReaderView: View {
     private var currentDisplayImage: UIImage? {
         guard let original = currentImage else { return nil }
         guard let translation, let index = session?.pageIndex else { return original }
-        return translation.displayImage(for: manga, page: index, original: original) ?? original
+        return translation.displayImage(
+            for: manga, chapterID: translationChapterID, page: index, original: original
+        ) ?? original
     }
 
     /// 顶部提示条：翻译失败（可点掉）与额度用尽（带升级入口，**不打断阅读**）。
@@ -660,11 +662,15 @@ struct ReaderView: View {
 
     // MARK: 页内翻译
 
+    /// 번역 캐시에서 화를 구분하는 값.
+    private var translationChapterID: String { session?.currentChapter?.id ?? "" }
+
     /// 顶部翻译按钮：点一下开启连续翻译（当前页 + 前后几页），再点一下显示原文。
     private func toggleTranslation() {
         guard let translation, let session else { return }
         translation.toggle(
             manga: manga,
+            chapterID: translationChapterID,
             currentPage: session.pageIndex,
             preloaded: preloadedImages(around: session.pageIndex)
         )
@@ -675,6 +681,7 @@ struct ReaderView: View {
         guard let translation, let session else { return }
         translation.onVisiblePageChanged(
             manga: manga,
+            chapterID: translationChapterID,
             currentPage: session.pageIndex,
             preloaded: preloadedImages(around: session.pageIndex)
         )

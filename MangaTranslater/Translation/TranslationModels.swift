@@ -9,7 +9,8 @@
 //  与旧工程的差别（《开发手册》附录 B）：
 //  - 缓存键从 `(gid, page)` 泛化为 `(sourceID, mangaURL, page)`——本项目没有 gid，
 //    作品的稳定标识是「来源 + 作品地址」，阅读器只知道这三样。
-//  - 수정(2026-12, 원본 aca5576 대비): 말풍선으로 묶기 전의 줄 상자 sourceBoxes 추가.
+//  - 수정(2026-12, 원본 aca5576 대비): 말풍선으로 묶기 전의 줄 상자 sourceBoxes 추가,
+//    캐시 키에 화·언어·엔진(variant) 추가.
 //  - 平台图像类型统一为 `UIImage`（只支持 iOS 18+，不再需要 AppKit 分支）。
 //
 
@@ -143,20 +144,35 @@ struct PageTranslationKey: Hashable, Sendable, CustomStringConvertible {
     let mangaURL: String
     /// 从 0 开始的页序号。
     let page: Int
+    /// 같은 쪽 번호라도 결과가 달라지는 조건(화, 원문·번역 언어, 엔진).
+    /// 이것이 없으면 2화 1쪽에 1화 1쪽의 번역이 나온다.
+    let variant: String
 
-    init(sourceID: SourceID, mangaURL: String, page: Int) {
+    init(sourceID: SourceID, mangaURL: String, page: Int, variant: String = "") {
         self.sourceID = sourceID
         self.mangaURL = mangaURL
         self.page = max(0, page)
+        self.variant = variant
     }
 
-    /// 由作品与页号构造（阅读器只拿得到这两样）。
-    init(manga: Manga, page: Int) {
-        self.init(sourceID: manga.sourceID, mangaURL: manga.url, page: page)
+    init(
+        manga: Manga,
+        chapterID: String,
+        page: Int,
+        source: TranslationLanguage,
+        target: TranslationLanguage,
+        backend: TranslationBackend
+    ) {
+        self.init(
+            sourceID: manga.sourceID,
+            mangaURL: manga.url,
+            page: page,
+            variant: [source.rawValue, target.rawValue, backend.rawValue, chapterID].joined(separator: "|")
+        )
     }
 
     var description: String {
-        "\(sourceID.rawValue)|\(mangaURL)|\(page)"
+        "\(sourceID.rawValue)|\(mangaURL)|\(page)" + (variant.isEmpty ? "" : "|\(variant)")
     }
 
     /// 译文缓存目录名（作品粒度）。
@@ -172,6 +188,6 @@ struct PageTranslationKey: Hashable, Sendable, CustomStringConvertible {
 
     /// 页在缓存目录里的文件名（不含扩展名）。
     var pageFileName: String {
-        String(page)
+        variant.isEmpty ? String(page) : "\(page)-\(FileNameSanitizer.segment(variant))"
     }
 }

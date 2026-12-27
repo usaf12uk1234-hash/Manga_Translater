@@ -169,10 +169,18 @@ final class AppEnvironment {
 
         // 译文缓存与下载归档同级放在数据目录下；`Translations/` 里出现的东西
         // 永远是「可以直接显示的整页 PNG + 一份行清单」。
-        // 수정(2026-12): 배치 방식이 바뀌어 예전 그림을 재사용하지 않도록 폴더를 새로 쓴다.
+        // 수정(2026-12): 인식·배치 방식이 바뀌어 예전 그림을 재사용하지 않도록 폴더를 새로 쓴다.
+        // v3: 만화 전용 모델로 다시 읽기, 화·언어·엔진별 캐시 키.
         self.translationStore = translationStore ?? TranslationStore(
-            root: dataDirectory.appendingPathComponent("Translations-v2", isDirectory: true)
+            root: dataDirectory.appendingPathComponent("Translations-v3", isDirectory: true)
         )
+        // 더는 읽지 않는 예전 번역 그림이 저장 공간을 차지하지 않게 지운다(번역은 다시 만들 수 있다).
+        let outdatedCaches = ["Translations", "Translations-v2"].map {
+            dataDirectory.appendingPathComponent($0, isDirectory: true)
+        }
+        Task.detached(priority: .background) {
+            for url in outdatedCaches { try? FileManager.default.removeItem(at: url) }
+        }
         self.cloud = cloud ?? CloudAccountModel(settings: settings, transport: Self.cloudTransport)
 
         if let downloads {
@@ -711,7 +719,8 @@ final class AppEnvironment {
                     // 端上翻译走 AppleTranslationBridge（由控制器直接调，不经过协议）
                     return nil
                 }
-            }
+            },
+            bubbleReader: MangaBubbleReader()
         )
     }
 

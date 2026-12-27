@@ -393,6 +393,57 @@ struct TranslationControllerTests {
         #expect(secondTranslator.callCount == 0)
     }
 
+    /// 말풍선 글자를 정해진 값으로 바꾸는 판독기.
+    private struct StubBubbleReader: BubbleTextReading {
+        func reread(_ bubbles: [MangaTextLine], in page: CGImage, source: TranslationLanguage) -> [MangaTextLine] {
+            bubbles.map { bubble in
+                var updated = bubble
+                updated.text = "다시 읽음"
+                return updated
+            }
+        }
+    }
+
+    @Test("만화 전용 모델이 다시 읽은 글자를 번역한다")
+    func translatesRereadText() async throws {
+        let (settings, defaults, suite) = try Self.makeSettings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        settings.translationBackend = .bringYourOwnKey
+        let translator = StubTranslator()
+        let controller = TranslationController(
+            store: TranslationStore(root: nil),
+            settings: settings,
+            resolver: { _ in translator },
+            makeRecognizer: { _, _ in StubRecognizer(lineCount: 1) },
+            bubbleReader: StubBubbleReader()
+        )
+        controller.toggle(manga: Self.manga, currentPage: 0, preloaded: Self.preloaded(pages: 0...0))
+        await Self.settle(controller, expecting: 1)
+        #expect(translator.lastTexts == ["다시 읽음"])
+    }
+
+    @Test("다른 화나 다른 언어의 번역을 보여 주지 않는다")
+    func separatesChaptersAndLanguages() async throws {
+        let (settings, defaults, suite) = try Self.makeSettings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        settings.targetLanguage = .korean
+        let controller = Self.makeController(
+            settings: settings, recognizer: StubRecognizer(lineCount: 1), translator: StubTranslator()
+        )
+        let pages = Self.preloaded(pages: 0...0)
+        controller.toggle(manga: Self.manga, chapterID: "c1", currentPage: 0, preloaded: pages)
+        await Self.settle(controller, expecting: 1)
+        #expect(controller.hasTranslation(for: Self.manga, chapterID: "c1", page: 0))
+        #expect(!controller.hasTranslation(for: Self.manga, chapterID: "c2", page: 0))
+
+        controller.onVisiblePageChanged(manga: Self.manga, chapterID: "c2", currentPage: 0, preloaded: pages)
+        await Self.settle(controller, expecting: 2)
+        #expect(controller.hasTranslation(for: Self.manga, chapterID: "c2", page: 0))
+
+        settings.targetLanguage = .english
+        #expect(!controller.hasTranslation(for: Self.manga, chapterID: "c1", page: 0))
+    }
+
     // MARK: 失败与降级
 
     @Test("译文条数不匹配 → 横幅提示且不写缓存")
