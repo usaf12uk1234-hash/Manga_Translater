@@ -13,7 +13,7 @@ import CoreGraphics
 struct GrayPage {
     let width: Int
     let height: Int
-    private let pixels: [UInt8]
+    private var pixels: [UInt8]
 
     init?(_ image: CGImage) {
         let width = image.width
@@ -42,6 +42,10 @@ struct GrayPage {
     func value(x: Int, y: Int) -> Int {
         // 메모리의 첫 줄은 그림의 맨 위
         Int(pixels[(height - 1 - y) * width + x])
+    }
+
+    mutating func set(_ value: Int, x: Int, y: Int) {
+        pixels[(height - 1 - y) * width + x] = UInt8(min(255, max(0, value)))
     }
 }
 

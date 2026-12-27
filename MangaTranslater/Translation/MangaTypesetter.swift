@@ -14,7 +14,7 @@
 //  - 横排自动换行 + 逐级缩小字号直到能塞进框；竖排逐字竖排、必要时分列、从右往左。
 //
 //  수정(2026-12, 원본 aca5576 대비): 말풍선 폭을 쓰는 가로 배치(BubbleLayout) 추가,
-//  바탕색을 평균 대신 중앙값으로 구해 회색 상자가 남지 않게 함.
+//  바탕색을 평균 대신 중앙값으로 구해 회색 상자가 남지 않게 함, 후리가나 지우기(RubyEraser).
 //
 
 import Foundation
@@ -64,9 +64,9 @@ enum MangaTypesetter {
         ctx.setShouldAntialias(true)
 
         let pageSize = CGSize(width: width, height: height)
-        let grayPage = options.prefersHorizontal ? GrayPage(sourceCG) : nil
+        var grayPage = options.prefersHorizontal ? GrayPage(sourceCG) : nil
         for line in lines {
-            draw(line: line, in: ctx, pageSize: pageSize, sourceCG: sourceCG, grayPage: grayPage, options: options)
+            draw(line: line, in: ctx, pageSize: pageSize, sourceCG: sourceCG, grayPage: &grayPage, options: options)
         }
 
         guard let outCG = ctx.makeImage() else { return original }
@@ -80,7 +80,7 @@ enum MangaTypesetter {
         in ctx: CGContext,
         pageSize: CGSize,
         sourceCG: CGImage,
-        grayPage: GrayPage?,
+        grayPage: inout GrayPage?,
         options: Options
     ) {
         let box = pixelRect(from: line.boundingBox, pageSize: pageSize)
@@ -111,6 +111,22 @@ enum MangaTypesetter {
                 transform: nil
             ))
             ctx.fillPath()
+        }
+        if options.prefersHorizontal, line.isVertical, var page = grayPage {
+            let level = Int((luminance(of: background) * 255).rounded())
+            for sourceBox in sourceBoxes where sourceBox.height > sourceBox.width {
+                let cover = sourceBox.insetBy(
+                    dx: -max(2, sourceBox.width * 0.08),
+                    dy: -max(2, sourceBox.height * verticalPadding)
+                )
+                let ruby = RubyEraser.pixels(
+                    rightOf: cover, thickness: sourceBox.width, page: page, background: level
+                )
+                ctx.fill(ruby.map { CGRect(x: $0.x, y: $0.y, width: 1, height: 1) })
+                // 배치할 때 이미 지운 후리가나를 장애물로 보지 않게 한다
+                for pixel in ruby { page.set(level, x: pixel.x, y: pixel.y) }
+            }
+            grayPage = page
         }
 
         // 文字颜色跟随底色明暗

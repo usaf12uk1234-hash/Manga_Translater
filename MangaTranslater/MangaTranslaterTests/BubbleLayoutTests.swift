@@ -80,6 +80,34 @@ struct BubbleLayoutTests {
         #expect(lines == ["나는 오렌지로", "할래"])
     }
 
+    @Test("세로줄 옆 후리가나는 고르고, 말풍선 테두리는 고르지 않는다")
+    func findsRubyButNotBorder() throws {
+        let context = try #require(CGContext(
+            data: nil, width: 120, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 120, height: 200))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        let ruby = [CGRect(x: 56, y: 90, width: 8, height: 8), CGRect(x: 56, y: 104, width: 8, height: 8)]
+        context.fill(ruby)
+        context.fill(CGRect(x: 68, y: 0, width: 2, height: 200))   // 띠를 지나는 테두리
+        let page = try #require(context.makeImage().flatMap(GrayPage.init))
+
+        let found = Set(RubyEraser.pixels(
+            rightOf: CGRect(x: 26, y: 40, width: 26, height: 120), thickness: 24, page: page, background: 255
+        ))
+        #expect(!found.isEmpty)
+        #expect(found.allSatisfy { $0.x < 68 })
+        for box in ruby {
+            for x in Int(box.minX)..<Int(box.maxX) {
+                for y in Int(box.minY)..<Int(box.maxY) {
+                    #expect(found.contains(RubyEraser.Pixel(x: x, y: y)))
+                }
+            }
+        }
+    }
+
     /// 회색 바탕에 흰 타원 말풍선과 가운데 세로 원문이 있는 쪽.
     private static func makeBubblePage() -> UIImage? {
         guard let context = CGContext(
