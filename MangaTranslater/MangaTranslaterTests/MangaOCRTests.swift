@@ -125,6 +125,16 @@ struct MangaOCRTests {
         #expect(!BubbleTextRules.shouldReread("そうだ", source: .simplifiedChinese))
     }
 
+    @Test("원문 언어가 자동이어도 항상 구체적인 언어로 정한다")
+    func resolvesSourceLanguage() {
+        #expect(SourceLanguageGuess.resolve(["そうだ", "OK"], previous: nil) == .japanese)
+        #expect(SourceLanguageGuess.resolve(["……"], previous: nil) == .japanese)
+        #expect(SourceLanguageGuess.resolve(["大丈夫"], previous: .japanese) == .japanese)
+        #expect(SourceLanguageGuess.resolve(
+            ["I think we should go home before it gets dark."], previous: nil
+        ) == .english)
+    }
+
     @Test("비었거나 지나치게 짧은 결과는 쓰지 않는다")
     func rejectsPoorResults() {
         #expect(!BubbleTextRules.isAcceptable("", insteadOf: "あ"))

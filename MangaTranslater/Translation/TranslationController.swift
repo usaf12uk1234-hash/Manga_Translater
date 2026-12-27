@@ -21,7 +21,8 @@
 //  因此上限分别是 2 / 1。这是硬约束，不是调优参数。
 //
 //  수정(2026-12, 원본 aca5576 대비): 단계·소요 시간 표시, 끄기 때 기기 내 번역 대기 해제,
-//  말풍선 단위 번역, 만화 전용 모델로 다시 읽기, 화·언어·엔진별 캐시.
+//  말풍선 단위 번역, 만화 전용 모델로 다시 읽기, 화·언어·엔진별 캐시,
+//  원문 언어 자동 판별.
 //
 
 import Foundation
@@ -92,6 +93,8 @@ final class TranslationController {
     /// 已排版好的整页图（小容量 LRU，避免每帧去解 PNG）。
     @ObservationIgnored private var memory: [PageTranslationKey: PlatformImage] = [:]
     @ObservationIgnored private var memoryOrder: [PageTranslationKey] = []
+    /// "자동"일 때 작품별로 가나를 보고 확인한 원문 언어.
+    @ObservationIgnored private var knownSource: [String: TranslationLanguage] = [:]
     /// 内存里保留的译文页数上限。
     private static let memoryLimit = 16
 
@@ -329,20 +332,25 @@ final class TranslationController {
             let sourceLanguage = settings.sourceLanguage
             let recognizer = makeRecognizer(sourceLanguage, settings.usesLineDropFallback)
             let bubbleReader = self.bubbleReader
-            let lines: [MangaTextLine] = try await Task.detached(priority: .userInitiated) {
+            let previousSource = knownSource[job.manga.id]
+            let (lines, detectedSource): ([MangaTextLine], TranslationLanguage) = try await Task.detached(priority: .userInitiated) {
                 let recognized = try await recognizer.recognizeLines(in: cgImage)
                 let bubbles = TextLineGrouper.group(
                     recognized,
                     pageSize: CGSize(width: cgImage.width, height: cgImage.height)
                 )
-                return bubbleReader?.reread(bubbles, in: cgImage, source: sourceLanguage) ?? bubbles
+                let detected = sourceLanguage == .auto
+                    ? SourceLanguageGuess.resolve(bubbles.map(\.text), previous: previousSource)
+                    : sourceLanguage
+                return (bubbleReader?.reread(bubbles, in: cgImage, source: detected) ?? bubbles, detected)
             }.value
             try Task.checkCancellation()
             guard !lines.isEmpty else { throw TranslationError.noTextRecognized }
+            if sourceLanguage == .auto, detectedSource == .japanese { knownSource[job.manga.id] = .japanese }
             let recognizedAt = Date()
             stage = .translating
 
-            let translations = try await translate(lines.map(\.text))
+            let translations = try await translate(lines.map(\.text), detectedSource: detectedSource)
             guard translations.count == lines.count else {
                 throw TranslationError.countMismatch(expected: lines.count, got: translations.count)
             }
@@ -391,12 +399,12 @@ final class TranslationController {
         }
     }
 
-    private func translate(_ texts: [String]) async throws -> [String] {
+    private func translate(_ texts: [String], detectedSource: TranslationLanguage) async throws -> [String] {
         switch settings.translationBackend {
         case .appleOnDevice:
             return try await appleBridge.translate(
                 texts,
-                source: settings.sourceLanguage,
+                source: detectedSource,
                 target: settings.targetLanguage
             )
         case .bringYourOwnKey, .cloudService:
