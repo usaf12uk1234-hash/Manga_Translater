@@ -229,6 +229,17 @@ jobs:
           # 守卫：一条都没跑（选择器写坏 / 构建失败被吞掉）必须红
           grep -qE "Test run with [0-9]{3,} tests" /tmp/unit-tests.log
 
+      # 수정(2026-12): 로그인 없이도 실패한 테스트를 볼 수 있게 요약에 표시한다.
+      - name: Report test failures
+        if: failure()
+        run: |
+          cat /tmp/ocr-tests.log /tmp/unit-tests.log 2>/dev/null \
+            | grep -E "recorded an issue|error:|Test run with|Fatal error|crashed|Restarting after" \
+            | sed "s#${GITHUB_WORKSPACE}/##g" | sort -u | cut -c1-600 | head -40 > /tmp/failures.txt || true
+          # 여러 줄을 한 알림으로 묶는다(알림 개수 제한 때문).
+          msg=$(sed -e 's/%/%25/g' /tmp/failures.txt | awk '{printf "%s%%0A", $0}')
+          echo "::error::${msg}"
+
   # 打 v* tag 时自动建 Release 并附上 ipa（用 runner 自带 gh + GITHUB_TOKEN，不需要 PAT）
   release:
     if: startsWith(github.ref, 'refs/tags/v')
