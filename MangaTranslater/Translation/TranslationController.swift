@@ -22,7 +22,7 @@
 //
 //  수정(2026-12, 원본 aca5576 대비): 단계·소요 시간 표시, 끄기 때 기기 내 번역 대기 해제,
 //  말풍선 단위 번역, 만화 전용 모델로 다시 읽기, 화·언어·엔진별 캐시,
-//  원문 언어 자동 판별.
+//  원문 언어 자동 판별, 글자 없는 쪽은 알림 없이 넘기기.
 //
 
 import Foundation
@@ -93,6 +93,10 @@ final class TranslationController {
     /// 已排版好的整页图（小容量 LRU，避免每帧去解 PNG）。
     @ObservationIgnored private var memory: [PageTranslationKey: PlatformImage] = [:]
     @ObservationIgnored private var memoryOrder: [PageTranslationKey] = []
+    /// 글자를 찾지 못한 쪽. 대사 없는 쪽은 흔하므로 실패로 보지 않고, 번역을 켜 둔 동안 다시 읽지 않는다.
+    @ObservationIgnored private var textlessPages: Set<PageTranslationKey> = []
+    /// 번역된 쪽이 하나도 없이 이만큼 이어지면 설정 문제일 수 있으므로 그때만 알린다.
+    private static let textlessNoticeThreshold = 3
     /// "자동"일 때 작품별로 가나를 보고 확인한 원문 언어.
     @ObservationIgnored private var knownSource: [String: TranslationLanguage] = [:]
     /// 内存里保留的译文页数上限。
@@ -189,6 +193,7 @@ final class TranslationController {
             isActive = true
             showsTranslation = true
             failureMessage = nil
+            textlessPages.removeAll()
             enqueuePreloaded(manga: manga, chapterID: chapterID, currentPage: currentPage, preloaded: preloaded)
         }
     }
@@ -218,6 +223,7 @@ final class TranslationController {
         memory.removeAll()
         memoryOrder.removeAll()
         cacheProbe.removeAll()
+        textlessPages.removeAll()
         completedCount = 0
         lastPageSeconds = nil
         failureMessage = nil
@@ -267,7 +273,7 @@ final class TranslationController {
     private func enqueue(manga: Manga, chapterID: String, page: Int, image: PlatformImage) {
         let key = makeKey(manga, chapterID, page)
         if memory[key] != nil || cacheProbe[key] == true { return }
-        if jobs[key] != nil || running.contains(key) { return }
+        if jobs[key] != nil || running.contains(key) || textlessPages.contains(key) { return }
         jobs[key] = Job(manga: manga, chapterID: chapterID, page: page, image: image)
         queue.append(key)
     }
@@ -345,7 +351,15 @@ final class TranslationController {
                 return (bubbleReader?.reread(bubbles, in: cgImage, source: detected) ?? bubbles, detected)
             }.value
             try Task.checkCancellation()
-            guard !lines.isEmpty else { throw TranslationError.noTextRecognized }
+            guard !lines.isEmpty else {
+                textlessPages.insert(key)
+                stage = .done
+                diag("翻译: 글자 없는 쪽 \(key.description)")
+                if completedCount == 0, textlessPages.count == Self.textlessNoticeThreshold {
+                    failureMessage = TranslationError.noTextRecognized.errorDescription
+                }
+                return
+            }
             if sourceLanguage == .auto, SourceLanguageGuess.containsKana(lines.map(\.text)) {
                 knownSource[job.manga.id] = .japanese
             }

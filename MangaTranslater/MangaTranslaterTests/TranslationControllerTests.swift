@@ -464,8 +464,8 @@ struct TranslationControllerTests {
         #expect(controller.isActive)   // 失败不该关掉翻译模式
     }
 
-    @Test("识别不到文字 → 横幅提示")
-    func emptyRecognitionShowsFailure() async throws {
+    @Test("글자 없는 쪽은 알림 없이 넘기고 다시 읽지 않는다")
+    func textlessPageIsSkippedQuietly() async throws {
         let (settings, defaults, suite) = try Self.makeSettings()
         defer { defaults.removePersistentDomain(forName: suite) }
         let controller = Self.makeController(
@@ -473,7 +473,26 @@ struct TranslationControllerTests {
             recognizer: StubRecognizer(lines: []),
             translator: StubTranslator()
         )
-        controller.toggle(manga: Self.manga, currentPage: 0, preloaded: Self.preloaded(pages: 0...0))
+        let pages = Self.preloaded(pages: 0...0)
+        controller.toggle(manga: Self.manga, currentPage: 0, preloaded: pages)
+        await Self.settle(controller)
+        #expect(controller.failureMessage == nil)
+        #expect(controller.completedCount == 0)
+
+        controller.onVisiblePageChanged(manga: Self.manga, currentPage: 0, preloaded: pages)
+        #expect(!controller.isBusy)
+    }
+
+    @Test("번역된 쪽 없이 글자를 계속 못 찾으면 한 번 알린다")
+    func repeatedEmptyRecognitionShowsFailure() async throws {
+        let (settings, defaults, suite) = try Self.makeSettings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = Self.makeController(
+            settings: settings,
+            recognizer: StubRecognizer(lines: []),
+            translator: StubTranslator()
+        )
+        controller.toggle(manga: Self.manga, currentPage: 0, preloaded: Self.preloaded(pages: 0...2))
         await Self.settle(controller)
         #expect(controller.failureMessage != nil)
         #expect(controller.completedCount == 0)
