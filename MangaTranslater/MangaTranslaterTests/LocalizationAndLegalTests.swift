@@ -40,7 +40,7 @@ struct LocalizationAndLegalTests {
 
     private static let appTableDir = "MangaTranslater/Resources"
     private static let packageTableDir = "Packages/AppCore/Sources/AppCore/Resources"
-    private static let languages = ["en", "zh-Hans"]
+    private static let languages = ["en", "zh-Hans", "ko"]
 
     /// 极简 `.strings` 解析：本项目只用 `"key" = "value";` 这一种形式。
     private static func strings(at path: String) throws -> [String: String] {

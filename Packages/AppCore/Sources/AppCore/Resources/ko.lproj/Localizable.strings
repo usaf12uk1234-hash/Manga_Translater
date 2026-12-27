@@ -1,0 +1,238 @@
+/* MangaTranslater — 패키지 공용 문구 (한국어, 2026-12 추가, 원본 aca5576 이후) */
+
+/* app */
+"error.app.cancelled" = "작업이 취소되었습니다";
+"error.app.fileSystem" = "파일 작업 실패: %@";
+"error.app.invalidInput" = "잘못된 입력: %@";
+"error.app.logOpenFailed" = "진단 로그를 열 수 없습니다: %@";
+"error.app.network" = "네트워크 요청 실패: %@";
+"error.app.notFound" = "찾을 수 없음: %@";
+"error.app.unknown" = "알 수 없는 오류: %@";
+"error.app.unsupported" = "지원하지 않음: %@";
+
+/* cbz */
+"error.cbz.invalidExtension" = "잘못된 확장자: %@";
+"error.cbz.invalidTitle" = "잘못된 제목: %@";
+"error.cbz.noPages" = "내보낼 쪽이 없습니다";
+"error.cbz.tooManyPages" = "쪽이 너무 많습니다(%ld)";
+
+/* cookie */
+"error.cookie.nameEmpty" = "쿠키 이름이 비어 있습니다";
+"error.cookie.nameInvalid" = "쿠키 이름에 쓸 수 없는 문자가 있습니다: %@";
+"error.cookie.valueHasNewline" = "쿠키 값에 줄바꿈이 있습니다";
+
+/* db */
+"error.db.createDirectoryFailed" = "데이터베이스 폴더를 만들 수 없습니다: %@";
+"error.db.migrationFailed" = "데이터베이스를 새 형식으로 바꾸지 못했습니다: %@";
+"error.db.openFailed" = "데이터베이스를 열 수 없습니다: %@";
+
+/* decoder */
+"error.decoder.chapterListShape" = "회차 목록이 배열이 아닙니다";
+"error.decoder.emptyString" = "소스가 빈 문자열을 보냈습니다";
+"error.decoder.filterListShape" = "필터 목록이 배열이 아닙니다";
+"error.decoder.mangaDetailMissingURL" = "작품 정보에 사용할 수 있는 url이 없습니다";
+"error.decoder.mangaDetailShape" = "작품 정보가 객체가 아닙니다";
+"error.decoder.mangaListShape" = "작품 목록이 객체도 배열도 아닙니다";
+"error.decoder.notJSON" = "받은 값이 올바른 JSON이 아닙니다: %@";
+"error.decoder.notUTF8" = "소스가 보낸 값이 UTF-8 텍스트가 아닙니다";
+"error.decoder.pageListShape" = "쪽 목록이 배열이 아닙니다";
+
+/* download */
+"error.download.chapterHasNoPages" = "이 회차에는 다운로드할 쪽이 없습니다";
+"error.download.emptyChapterID" = "회차 식별자가 비어 있습니다";
+"error.download.emptyJobID" = "작업 식별자가 비어 있습니다";
+"error.download.jobExists" = "이미 있는 작업입니다: %@";
+"error.download.pageTooLarge" = "한 쪽의 용량이 너무 큽니다(%ld바이트, 제한 %ld)";
+"error.download.unknown" = "알 수 없는 오류";
+
+/* fetcher */
+"error.fetcher.missingContext" = "온라인 소스에서 받으려면 작업 정보(소스 / Referer)가 필요합니다";
+
+/* hosted */
+"error.hosted.accessDenied" = "서버가 접근을 거부했습니다(HTTP %ld). 로그인 정보를 확인해 주세요";
+"error.hosted.authenticationFailed" = "서버에 로그인하지 못했습니다: %@";
+"error.hosted.cancelled" = "취소됨";
+"error.hosted.chapterHasNoPages" = "%@ 회차에 읽을 수 있는 쪽이 없습니다";
+"error.hosted.duplicateID" = "이미 있는 식별자입니다: %@";
+"error.hosted.emptyResponse" = "빈 응답: %@";
+"error.hosted.httpStatus" = "서버 응답 HTTP %ld: %@";
+"error.hosted.incompleteManga" = "%@ 작품의 정보가 완전하지 않습니다";
+"error.hosted.invalidBaseURL" = "잘못된 서버 주소: %@";
+"error.hosted.invalidServerID" = "잘못된 서버 식별자";
+"error.hosted.missingToken" = "응답에 토큰이 없습니다";
+"error.hosted.noCredentials" = "서버 로그인 정보를 아직 입력하지 않았습니다";
+"error.hosted.notConfigured" = "설정되지 않은 서버입니다: %@";
+"error.hosted.notJSON" = "올바른 JSON이 아닙니다: %@ (%@)";
+"error.hosted.offline" = "네트워크를 사용할 수 없습니다";
+"error.hosted.payloadServer" = "서버: %@";
+"error.hosted.responseTooLarge" = "응답이 너무 큽니다(%ld바이트)";
+"error.hosted.timeout" = "서버 응답 시간이 초과되었습니다(%ld초)";
+"error.hosted.unparsable" = "서버 응답을 읽을 수 없습니다: %@";
+"error.hosted.unrecognizedChapterURL" = "알 수 없는 회차 주소: %@";
+"error.hosted.unrecognizedMangaURL" = "알 수 없는 작품 주소: %@";
+
+/* image */
+"error.image.blockedScheme" = "지원하지 않는 그림 주소 형식: %@";
+"error.image.cancelled" = "그림 가져오기가 취소되었습니다";
+"error.image.emptyResponse" = "그림 응답이 비어 있습니다";
+"error.image.invalidURL" = "잘못된 그림 주소: %@";
+"error.image.notAnImage" = "받은 내용이 그림이 아닙니다(%@)";
+"error.image.offline" = "네트워크를 사용할 수 없음";
+"error.image.payloadURLReason" = "%@: %@";
+"error.image.timeout" = "시간 초과(%ld초)";
+"error.image.tooLarge" = "그림이 너무 큽니다(제한 %ld바이트)";
+"error.image.unavailable" = "그림을 가져올 수 없습니다: %@";
+
+/* index */
+"error.index.duplicateKey" = "중복된 소스 키: %@";
+"error.index.empty" = "저장소에 소스가 없습니다";
+"error.index.invalidEntry" = "%ld번째 항목이 올바르지 않습니다: %@";
+"error.index.invalidJSON" = "index.json이 올바른 JSON이 아닙니다: %@";
+"error.index.payloadBadKey" = "key가 이름 규칙에 맞지 않음(%@)";
+"error.index.payloadBadVersion" = "version이 올바른 버전 번호가 아님(%@)";
+"error.index.payloadEmptyField" = "%@ 값이 비어 있음";
+"error.index.payloadMissingField" = "%@ 값이 없거나 형식이 다름";
+"error.index.payloadNameTooLong" = "name이 너무 김";
+"error.index.payloadRootMustBeArray" = "최상위 값은 배열이어야 함";
+"error.index.tooLarge" = "목록이 너무 큽니다(%ld바이트, 제한 %ld)";
+"error.index.tooManyEntries" = "저장소 항목이 너무 많습니다(%ld)";
+"error.index.unsafeFileName" = "안전하지 않은 파일 이름: %@";
+
+/* library */
+"error.library.categoryNotFound" = "없는 분류입니다: %@";
+"error.library.corruptRow" = "손상된 데이터: %@";
+"error.library.duplicateCategoryName" = "같은 이름의 분류가 이미 있습니다: %@";
+"error.library.entryDecodeFailed" = "항목을 읽을 수 없습니다: %@";
+"error.library.entryEncodeFailed" = "항목을 저장 형식으로 바꿀 수 없습니다: %@";
+"error.library.entryNotFound" = "서재에 없는 항목입니다: %@";
+"error.library.entryNotUTF8" = "항목 JSON이 올바른 UTF-8이 아닙니다";
+"error.library.historyDecodeFailed" = "읽은 기록을 읽을 수 없습니다: %@";
+"error.library.historyEncodeFailed" = "읽은 기록을 저장 형식으로 바꿀 수 없습니다: %@";
+"error.library.historyNotUTF8" = "읽은 기록 JSON이 올바른 UTF-8이 아닙니다";
+"error.library.invalidCategoryName" = "잘못된 분류 이름: %@";
+"error.library.invalidLimit" = "잘못된 개수: %ld";
+"error.library.invalidPageIndex" = "잘못된 쪽 번호: %ld";
+"error.library.payloadCategory" = "분류 %@";
+"error.library.payloadCorruptRow" = "손상된 데이터베이스 행: %@";
+"error.library.payloadDuplicateName" = "중복된 분류 이름: %@";
+"error.library.payloadEntry" = "서재 항목 %@";
+"error.library.payloadInvalidName" = "잘못된 분류 이름: %@";
+"error.library.payloadLimit" = "개수 %ld";
+"error.library.payloadPageIndex" = "쪽 %ld";
+
+/* local */
+"error.local.bookNotFound" = "파일로 가져온 작품을 찾을 수 없습니다: %@";
+"error.local.fileMissing" = "파일을 찾을 수 없습니다: %@";
+"error.local.importFailed" = "가져오지 못했습니다: %@";
+"error.local.invalidRelativePath" = "잘못된 작품 경로: %@";
+"error.local.noImages" = "압축 파일에 그림이 없습니다: %@";
+"error.local.notAZip" = "올바른 cbz/zip 파일이 아닙니다: %@";
+"error.local.pageNotFound" = "압축 파일에서 쪽을 찾을 수 없습니다: %@";
+"error.local.pageOutOfRange" = "쪽 번호가 범위를 벗어났습니다: %ld (전체 %ld쪽)";
+"error.local.payloadMangaChapter" = "회차 %@ (작품 %@)";
+"error.local.payloadFileReason" = "%@: %@";
+"error.local.unsupportedExtension" = "지원하지 않는 파일 형식: .%@ (cbz / zip만 가능)";
+
+/* net */
+"error.net.cancelled" = "요청이 취소되었습니다";
+"error.net.decoding" = "내용을 읽을 수 없습니다: %@";
+"error.net.httpStatus" = "서버 응답 코드 %ld";
+"error.net.httpStatusRetry" = "서버 응답 코드 %ld, 약 %ld초 뒤에 다시 시도해 주세요";
+"error.net.invalidURL" = "잘못된 주소: %@";
+"error.net.noRequest" = "보낸 요청이 없습니다";
+"error.net.nonHTTPResponse" = "HTTP 응답이 아닙니다";
+"error.net.offline" = "네트워크를 사용할 수 없습니다";
+"error.net.payloadTooLarge" = "응답이 %ld바이트를 넘음";
+"error.net.payloadURL" = "URL: %@";
+"error.net.responseTooLarge" = "응답이 너무 큽니다(제한 %ld바이트)";
+"error.net.timeout" = "%ld초 안에 응답이 없어 요청이 끝났습니다";
+"error.net.transport" = "네트워크 전송 실패: %@";
+
+/* repo */
+"error.repo.entryNotFound" = "저장소에 없는 소스입니다: %@";
+"error.repo.indexRejected" = "저장소 목록을 사용할 수 없습니다: %@";
+"error.repo.indexUnavailable" = "index.json을 가져올 수 없습니다: %@";
+"error.repo.invalidURL" = "잘못된 저장소 주소: %@";
+"error.repo.keyMismatch" = "스크립트의 소스 식별자(%@)가 저장소 목록(%@)과 다릅니다";
+"error.repo.notUTF8" = "스크립트가 올바른 UTF-8 텍스트가 아닙니다";
+"error.repo.scriptUnavailable" = "소스 스크립트를 가져올 수 없습니다: %@";
+
+/* runner */
+"error.runner.cancelled" = "소스 호출이 취소되었습니다";
+"error.runner.executionFailed" = "소스 실행 실패: %@";
+"error.runner.incompleteContract" = "소스에 필요한 기능이 없습니다: %@";
+"error.runner.invalidResponse" = "소스가 잘못된 데이터를 보냈습니다: %@";
+"error.runner.notInstalled" = "설치되지 않은 소스: %@";
+"error.runner.scriptRejected" = "사용할 수 없는 소스 스크립트: %@";
+"error.runner.timeout" = "소스 실행 시간이 초과되었습니다(%ld초)";
+
+/* runtime */
+"error.runtime.bridgeInitFailed" = "브리지를 시작하지 못했습니다: %@";
+"error.runtime.idMismatch" = "스크립트의 소스 id(%@)가 예상한 값(%@)과 다릅니다";
+"error.runtime.invalidArgumentJSON" = "인자가 올바른 JSON이 아닙니다: %@";
+"error.runtime.notThenable" = "소스가 thenable 객체를 반환하지 않았습니다";
+"error.runtime.scriptExecutionFailed" = "스크립트 실행 실패: %@";
+"error.runtime.unknownError" = "알 수 없는 오류";
+"error.runtime.unknownJSException" = "알 수 없는 JavaScript 예외";
+"error.runtime.vmCreationFailed" = "JavaScript 가상 머신을 만들 수 없습니다";
+"error.runtime.wrapperCreationFailed" = "호출 래퍼를 만들 수 없습니다";
+
+/* script */
+"error.script.containsNullByte" = "스크립트에 널 바이트가 있습니다. 텍스트가 아닌 파일로 보입니다";
+"error.script.empty" = "스크립트가 비어 있습니다";
+"error.script.forbiddenAPI" = "금지된 API가 들어 있습니다: %@";
+"error.script.invalidField" = "잘못된 항목 %@: %@";
+"error.script.missingField" = "필수 항목이 없습니다: %@";
+"error.script.missingMetadata" = "소스 정보가 없습니다(`const source = { ... }` 필요)";
+"error.script.reason.empty" = "비어 있음";
+"error.script.reason.keyFormat" = "소문자나 숫자로 시작해야 하며 -와 _를 쓸 수 있고, 길이는 1...64";
+"error.script.reason.languageTooLong" = "언어 코드가 너무 김";
+"error.script.reason.notAURL" = "올바른 주소가 아님";
+"error.script.reason.notAVersion" = "올바른 버전 번호가 아님";
+"error.script.reason.notAnIntegerInRange" = "0부터 60000까지의 정수여야 함";
+"error.script.reason.tooLong" = "%ld자를 넘음";
+"error.script.tooLarge" = "스크립트가 너무 큽니다(%ld바이트, 제한 %ld)";
+
+/* selector */
+"error.selector.danglingCombinator" = "결합자 뒤에 선택자가 없습니다";
+"error.selector.empty" = "선택자가 비어 있습니다";
+"error.selector.invalidAttribute" = "속성 선택자를 읽을 수 없습니다: %@";
+"error.selector.invalidSimple" = "선택자 일부를 읽을 수 없습니다: %@";
+
+/* store */
+"error.store.invalidKey" = "잘못된 소스 식별자: %@";
+"error.store.invalidRepositoryURL" = "잘못된 저장소 주소: %@";
+"error.store.metadataWriteFailed" = "소스 정보를 저장할 수 없습니다: %@";
+"error.store.payloadScript" = "소스 스크립트 %@";
+"error.store.scriptWriteFailed" = "소스 스크립트를 저장할 수 없습니다: %@";
+
+/* transport */
+"error.transport.blockedHost" = "허용되지 않은 주소입니다: %@";
+"error.transport.blockedScheme" = "지원하지 않는 주소 형식: %@";
+"error.transport.bodyTooLarge" = "응답이 너무 큽니다(%ld바이트, 제한 %ld)";
+"error.transport.notFound" = "요청 실패: %@";
+"error.transport.payloadHTTP" = "http(로컬 아님)";
+"error.transport.unsupportedMethod" = "지원하지 않는 요청 방식: %@";
+
+/* zip */
+"error.zip.corruptEntry" = "손상된 항목 데이터: %@";
+"error.zip.duplicateEntryName" = "중복된 항목 이름: %@";
+"error.zip.emptyArchive" = "압축 파일이 비어 있습니다";
+"error.zip.entryNotFound" = "항목을 찾을 수 없습니다: %@";
+"error.zip.invalidName" = "잘못된 항목 이름: %@";
+"error.zip.invalidSignature" = "잘못된 서명: 0x%@";
+"error.zip.missingCentralDirectory" = "ZIP 목록 정보를 찾을 수 없습니다(파일이 손상되었거나 ZIP이 아님)";
+"error.zip.tooLarge" = "압축 파일이 크기 제한을 넘었습니다(%ld바이트)";
+"error.zip.truncated" = "데이터가 중간에 잘렸습니다";
+"error.zip.unsupportedCompression" = "지원하지 않는 압축 방식: %ld";
+"error.zip.writerFinished" = "이미 쓰기가 끝났습니다";
+
+/* decoder */
+"text.decoder.untitled" = "제목 없음";
+
+/* hosted */
+"text.hosted.probeLibraries" = "연결됨, 라이브러리 %ld개";
+"text.hosted.probeNoLibraries" = "연결됐지만 서버에 라이브러리가 없습니다";
+
+/* source */
+"text.source.nsfwHidden" = "성인용으로 표시된 소스라서 설정에 따라 숨겨져 있습니다";
