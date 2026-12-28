@@ -275,8 +275,8 @@ final class TranslationController {
 
     private func enqueue(manga: Manga, chapterID: String, page: Int, image: PlatformImage) {
         let key = makeKey(manga, chapterID, page)
-        // 예전에 있던 파일이 그사이 지워졌을 수 있으므로 "있음" 기록은 다시 확인한다.
-        if memory[key] == nil, cacheProbe[key] == true { cacheProbe[key] = nil }
+        // 그사이 파일이 생기거나 지워졌을 수 있으므로 예전 확인 결과는 쓰지 않는다.
+        cacheProbe[key] = nil
         // 디스크까지 확인한다. 메모리만 보면 앱을 다시 켠 뒤 저장된 쪽을 처음부터 다시 번역한다.
         if hasTranslation(for: manga, chapterID: chapterID, page: page) { return }
         if jobs[key] != nil || running.contains(key) || textlessPages.contains(key) { return }

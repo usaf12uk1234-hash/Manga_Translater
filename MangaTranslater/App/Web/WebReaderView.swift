@@ -140,7 +140,7 @@ struct WebReaderView: View {
                     .lineLimit(1)
             }
             Spacer()
-            if WebAddress.isWeb(blocked.url) {
+            if WebAddress.isWeb(blocked.url), AdBlockRules.customAddress(from: blocked.url.host ?? "") != nil {
                 Button(L("web.blockList.always")) { model.alwaysBlock(blocked) }.font(.caption)
             }
             Button(L("web.openAnyway")) { model.openBlocked() }.font(.caption)

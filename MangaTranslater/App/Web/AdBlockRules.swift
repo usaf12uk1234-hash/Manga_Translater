@@ -93,16 +93,32 @@ enum AdBlockRules {
     }
 
     static func matches(_ url: URL, custom addresses: [String]) -> Bool {
-        guard var host = url.host(percentEncoded: true)?.lowercased() else { return false }
+        !matching(url, custom: addresses).isEmpty
+    }
+
+    /// 이 주소를 막는 항목들.
+    static func matching(_ url: URL, custom addresses: [String]) -> Set<String> {
+        guard var host = url.host(percentEncoded: true)?.lowercased() else { return [] }
         // "a.com." 은 "a.com" 과 같은 곳이다.
         if host.hasSuffix(".") { host.removeLast() }
         let path = url.path(percentEncoded: true).lowercased()
-        return addresses.contains { address in
+        return Set(addresses.filter { address in
             let slash = address.firstIndex(of: "/") ?? address.endIndex
             let blockedHost = address[..<slash]
             let blockedPath = address[slash...].lowercased()
             guard host == blockedHost || host.hasSuffix("." + blockedHost) else { return false }
             return blockedPath.isEmpty || path == blockedPath || path.hasPrefix(blockedPath + "/")
+        })
+    }
+
+    /// 막은 주소라서 물어봐야 하는지. `known`(사용자가 스스로 연 주소, 지금 보는 주소)을 막는 항목이
+    /// 이 주소를 막는 항목을 모두 포함하면 이미 허락한 것으로 본다.
+    static func needsApproval(_ url: URL, custom addresses: [String], known: [URL?]) -> Bool {
+        let rules = matching(url, custom: addresses)
+        guard !rules.isEmpty else { return false }
+        return !known.contains { known in
+            guard let known else { return false }
+            return rules.isSubset(of: matching(known, custom: addresses))
         }
     }
 

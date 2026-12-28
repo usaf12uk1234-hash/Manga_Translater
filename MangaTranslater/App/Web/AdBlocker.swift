@@ -80,8 +80,6 @@ final class AdBlocker {
     /// 진행 중인 추가·삭제가 규칙에 반영될 때까지 기다린다.
     func waitForEdits() async { _ = await lastEdit?.value }
 
-    func blocksByHand(_ url: URL) -> Bool { AdBlockRules.matches(url, custom: customAddresses) }
-
     /// 한 번에 하나씩 처리한다. 규칙을 만들지 못하면 목록과 이전 규칙을 그대로 둔다.
     private func edit(_ change: @escaping @MainActor ([String]) -> [String]) async -> Bool {
         let previous = lastEdit

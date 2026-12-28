@@ -64,6 +64,8 @@ final class WebReaderModel: NSObject {
     @ObservationIgnored private var isFollowingRequest = false
     /// 사용자가 주소창이나 "열기"로 스스로 연 주소. 직접 막은 주소라도 이 이동만은 묻지 않는다.
     @ObservationIgnored private var openedURL: URL?
+    /// 주소창에 넣었지만 차단 규칙을 기다리느라 아직 열지 않은 주소.
+    @ObservationIgnored private var requestedURL: URL?
     /// 지금 화면에 떠 있는 페이지의 주소. `webView.url` 은 여는 중인 주소를 먼저 보여 주므로 따로 둔다.
     @ObservationIgnored private var shownURL: URL?
     /// 이어서 실패한 횟수. 설정 문제로 모든 그림에서 같은 실패를 되풀이하지 않게 한다.
@@ -145,7 +147,7 @@ final class WebReaderModel: NSObject {
             // 광고 차단이 준비되기 전에 첫 화면을 열면 그 화면의 광고는 막지 못한다.
             await adBlocker.prepare()
             guard !isRetired else { return }
-            if webView.url == nil, let last = UserDefaults.standard.string(forKey: Key.lastPage) {
+            if webView.url == nil, requestedURL == nil, openedURL == nil, let last = UserDefaults.standard.string(forKey: Key.lastPage) {
                 // 예전 버전은 로그인 정보가 든 주소도 그대로 저장했다.
                 if let address = URL(string: last).flatMap(WebAddress.storable), let url = URL(string: address) {
                     UserDefaults.standard.set(address, forKey: Key.lastPage)
@@ -168,7 +170,14 @@ final class WebReaderModel: NSObject {
 
     func open(_ input: String) {
         guard let url = WebAddress.url(from: input) else { return }
-        load(url)
+        requestedURL = url
+        Task {
+            // 앱을 켜자마자 주소를 넣어도 차단 규칙이 준비된 뒤에 연다. 그사이 다른 주소를 넣었으면 나중 것만 연다.
+            await adBlocker.prepare()
+            guard requestedURL == url else { return }
+            requestedURL = nil
+            load(url)
+        }
     }
 
     func openBlocked() {
@@ -183,7 +192,9 @@ final class WebReaderModel: NSObject {
     func alwaysBlock(_ navigation: BlockedNavigation) {
         blocked = nil
         guard let host = navigation.url.host else { return }
-        Task { _ = await adBlocker.block(host) }
+        Task {
+            if await adBlocker.block(host) == false { message = L("web.blockList.invalid") }
+        }
     }
 
     /// 이미 화면에 뜬 광고는 새로 열어야 사라진다.
@@ -245,12 +256,7 @@ final class WebReaderModel: NSObject {
 
     /// 막은 사이트라도 사용자가 스스로 열었거나 이미 보고 있으면(새로고침, 같은 사이트 링크) 묻지 않는다.
     private func isBlockedByHand(_ url: URL) -> Bool {
-        guard adBlocker.blocksByHand(url) else { return false }
-        // 그 주소 자체가 막은 주소일 때만 봐준다. 같은 사이트의 다른 곳을 보고 있었다는 이유로는 봐주지 않는다.
-        return ![openedURL, shownURL].contains { known in
-            guard let known, known.host?.lowercased() == url.host?.lowercased() else { return false }
-            return adBlocker.blocksByHand(known)
-        }
+        AdBlockRules.needsApproval(url, custom: adBlocker.customAddresses, known: [openedURL, shownURL])
     }
 
     private func applyAdBlocking() {

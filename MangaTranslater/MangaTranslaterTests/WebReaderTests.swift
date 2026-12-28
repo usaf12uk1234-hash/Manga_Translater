@@ -262,6 +262,22 @@ struct AdBlockRulesTests {
         #expect(WebNavigationRule.newWindow(from: ad, to: ad, blocksAds: true, isBlockedByHand: true) == .ask)
     }
 
+    @Test("사용자가 스스로 연 막은 주소만, 같은 항목 안에서만 묻지 않는다")
+    func approvals() throws {
+        let rules = ["ads.test", "a.test/ad1", "a.test/ad2"]
+        func asks(_ target: String, known: String?) throws -> Bool {
+            AdBlockRules.needsApproval(
+                try #require(URL(string: target)), custom: rules, known: [nil, known.flatMap { URL(string: $0) }]
+            )
+        }
+        #expect(try asks("https://ads.test/x", known: nil))
+        #expect(try !asks("https://ads.test/x", known: "https://ads.test/"))
+        #expect(try asks("https://a.test/ad2", known: "https://a.test/ad1"))
+        #expect(try asks("https://a.test/ad1", known: "https://a.test/comic"))
+        #expect(try asks("https://ads.test/", known: "https://a.test/ad1"))
+        #expect(try !asks("https://a.test/comic", known: nil))
+    }
+
     @MainActor
     @Test("직접 넣은 주소는 저장되고, 지우면 규칙도 사라진다")
     func customListIsStored() async throws {
