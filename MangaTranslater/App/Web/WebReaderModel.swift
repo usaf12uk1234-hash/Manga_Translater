@@ -58,6 +58,8 @@ final class WebReaderModel: NSObject {
     @ObservationIgnored private var hasNews = false
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var hasStarted = false
+    /// 기록을 지우고 버리는 모델인지. 뒤늦게 깨어난 작업이 페이지를 다시 열지 못하게 한다.
+    @ObservationIgnored private var isRetired = false
     /// 허락한 이동이 아직 끝나지 않았는지(서버가 다른 주소로 넘기는 중일 수 있다).
     @ObservationIgnored private var isFollowingRequest = false
     /// 이어서 실패한 횟수. 설정 문제로 모든 그림에서 같은 실패를 되풀이하지 않게 한다.
@@ -132,14 +134,21 @@ final class WebReaderModel: NSObject {
     // MARK: - 화면에서 부르는 동작
 
     func appear() async {
+        guard !isRetired else { return }
         isVisible = true
         if !hasStarted {
             hasStarted = true
             // 광고 차단이 준비되기 전에 첫 화면을 열면 그 화면의 광고는 막지 못한다.
             await adBlocker.prepare()
-            if webView.url == nil,
-               let last = UserDefaults.standard.string(forKey: Key.lastPage), let url = URL(string: last) {
-                load(url)
+            guard !isRetired else { return }
+            if webView.url == nil, let last = UserDefaults.standard.string(forKey: Key.lastPage) {
+                // 예전 버전은 로그인 정보가 든 주소도 그대로 저장했다.
+                if let address = URL(string: last).flatMap(WebAddress.storable), let url = URL(string: address) {
+                    UserDefaults.standard.set(address, forKey: Key.lastPage)
+                    load(url)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: Key.lastPage)
+                }
             }
         }
         if appliedSettings != settingsSignature, translatesImages {
@@ -171,19 +180,20 @@ final class WebReaderModel: NSObject {
     /// 방문 기록·쿠키·저장된 웹 자료를 모두 지운다. 앞뒤 이동 목록은 따로 지울 수 없으므로,
     /// 끝난 뒤 화면은 이 모델을 버리고 새로 만들어야 한다.
     func clearBrowsingData() async {
+        isRetired = true
         disappear()
+        UserDefaults.standard.removeObject(forKey: Key.lastPage)
         webView.navigationDelegate = nil
         webView.stopLoading()
         // 열려 있던 페이지가 지운 뒤에 다시 쿠키를 남기지 못하게 먼저 빈 화면으로 바꾼다.
         webView.loadHTMLString("", baseURL: nil)
-        for _ in 0..<20 {
+        for _ in 0..<60 {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if !webView.isLoading { break }
+            if !webView.isLoading, webView.url == nil || webView.url?.scheme == "about" { break }
         }
         await webView.configuration.websiteDataStore.removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast
         )
-        UserDefaults.standard.removeObject(forKey: Key.lastPage)
         cache.removeAllObjects()
     }
 
@@ -210,6 +220,7 @@ final class WebReaderModel: NSObject {
     }
 
     private func load(_ url: URL) {
+        guard !isRetired else { return }
         isFollowingRequest = true
         webView.load(URLRequest(url: url))
     }
@@ -234,7 +245,7 @@ final class WebReaderModel: NSObject {
 
     /// 새 그림이 있을 수 있을 때마다 부른다. 이미 일하는 중이면 끝난 뒤 한 번 더 본다.
     fileprivate func wake() {
-        guard translatesImages, isVisible, webView.url != nil else { return }
+        guard translatesImages, isVisible, !isRetired, webView.url != nil else { return }
         guard worker == nil else {
             hasNews = true
             return
@@ -282,12 +293,12 @@ final class WebReaderModel: NSObject {
 
     private func handle(id: String, address: String, page: URL?) async {
         // 한 사이트에서 받은 그림을 다른 사이트에 넘기지 않도록 페이지의 출처별로 보관한다.
-        let origin = "\(page?.scheme ?? "")://\(page?.host ?? ""):\(page?.port ?? 0)"
-        let cacheKey = (appliedSettings + "|" + origin + "|" + address) as NSString
+        let origin = WebAddress.origin(of: page)
+        let cacheKey = (appliedSettings + "|" + (origin ?? "") + "|" + address) as NSString
         var mark = "failed"
         do {
             let output: Data?
-            if let cached = cache.object(forKey: cacheKey) {
+            if origin != nil, let cached = cache.object(forKey: cacheKey) {
                 output = cached as Data
             } else {
                 guard let image = await loadImage(id: id, address: address, page: page) else {
@@ -298,7 +309,7 @@ final class WebReaderModel: NSObject {
                 }
                 output = try await translate(image)
                 // blob: 주소는 페이지마다 새로 생기므로 보관해도 다시 쓰이지 않는다.
-                if let output, address.hasPrefix("http") {
+                if let output, origin != nil, address.hasPrefix("http") {
                     cache.setObject(output as NSData, forKey: cacheKey, cost: output.count)
                 }
             }

@@ -164,6 +164,10 @@ public struct ZipArchiveWriter {
         guard buffer.count + data.count <= maxBytes else {
             throw ZipArchiveError.tooManyBytes(maxBytes)
         }
+        // 읽을 때 거절할 항목은 만들지 않는다.
+        guard data.count <= ZipArchiveReader.maxEntryBytes else {
+            throw ZipArchiveError.tooManyBytes(ZipArchiveReader.maxEntryBytes)
+        }
 
         let crc = Crc32.checksum(data)
         let (dosTime, dosDate) = ZipArchiveWriter.dosDateTime(from: date)
@@ -387,7 +391,7 @@ public struct ZipArchiveReader {
             throw ZipArchiveError.entryNotFound(name)
         }
 
-        guard entry.uncompressedSize <= Self.maxEntryBytes else {
+        guard max(entry.uncompressedSize, entry.compressedSize) <= Self.maxEntryBytes else {
             throw ZipArchiveError.tooManyBytes(Self.maxEntryBytes)
         }
         if entry.compression == 8, entry.uncompressedSize > (entry.compressedSize + 1) * Self.maxDeflateRatio {

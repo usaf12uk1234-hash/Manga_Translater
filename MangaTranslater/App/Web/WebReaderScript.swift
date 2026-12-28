@@ -131,6 +131,8 @@ enum WebReaderScript {
             const data = canvas.toDataURL('image/jpeg', 0.95);
             if (data.length > 100) return data.slice(data.indexOf(',') + 1);
           } catch (e) {}
+          // 인터넷 주소를 여기서 다시 받으면 앱의 쿠키·주소 검사를 거치지 않는다. 페이지 안의 자료만 읽는다.
+          if (!/^(blob|data):/i.test(record.source)) return null;
           try {
             const blob = await (await fetch(record.source)).blob();
             return await new Promise((resolve, reject) => {

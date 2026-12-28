@@ -17,6 +17,7 @@ struct WebReaderView: View {
     @State private var address = ""
     @State private var isConfirmingClear = false
     @State private var isClearing = false
+    @State private var isOnScreen = false
     @FocusState private var isEditingAddress: Bool
 
     var body: some View {
@@ -28,11 +29,15 @@ struct WebReaderView: View {
             }
         }
         .onAppear {
+            isOnScreen = true
             let model = self.model ?? environment.makeWebReaderModel()
             self.model = model
             Task { await model.appear() }
         }
-        .onDisappear { model?.disappear() }
+        .onDisappear {
+            isOnScreen = false
+            model?.disappear()
+        }
         .translationTask(model?.appleBridge.configuration) { session in
             guard let model else { return }
             await model.appleBridge.run(session: session)
@@ -83,7 +88,8 @@ struct WebReaderView: View {
             self.model = fresh
             address = ""
             isClearing = false
-            await fresh.appear()
+            // 지우는 사이 다른 탭으로 갔으면 돌아올 때 시작한다.
+            if isOnScreen { await fresh.appear() }
         }
     }
 

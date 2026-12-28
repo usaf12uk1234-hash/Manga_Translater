@@ -82,7 +82,7 @@ struct WebReaderRulesTests {
         #expect(next.value(forHTTPHeaderField: "Cookie") == nil)
 
         for address in ["http://192.168.0.1/a.png", "http://127.1/a.png", "http://localhost./a", "http://router/a",
-                        "http://[::1]/a", "http://2130706433/a", "file:///etc/hosts"] {
+                        "http://[::1]/a", "http://0300.0250.0.1/a", "http://2130706433/a", "file:///etc/hosts"] {
             let url = try #require(URL(string: address))
             #expect(ImageRedirectGuard.prepared(URLRequest(url: url), page: page, cookies: cookies) == nil, "\(address)")
         }
@@ -95,9 +95,20 @@ struct WebReaderRulesTests {
         ("https://a.example/read?no=12#p3", "https://a.example/read?no=12"),
         ("https://a.example/cb?access_token=x&no=1", "https://a.example/cb"),
         ("https://user:pw@a.example/1", "https://a.example/1"),
+        ("https://a.example/1?api-key=x", "https://a.example/1"),
+        ("https://a.example/1?next=https://b.example/?t=1", "https://a.example/1"),
+        ("https://a.example/1?author=kim", "https://a.example/1?author=kim"),
     ])
     func storedAddress(input: String, expected: String) throws {
         #expect(WebAddress.storable(try #require(URL(string: input))) == expected)
+    }
+
+    @Test("보관함은 페이지의 출처별로 나뉜다")
+    func origins() {
+        #expect(WebAddress.origin(of: URL(string: "https://A.example/1")) == "https://a.example:443")
+        #expect(WebAddress.origin(of: URL(string: "https://a.example:443/2")) == "https://a.example:443")
+        #expect(WebAddress.origin(of: URL(string: "http://a.example/1")) == "http://a.example:80")
+        #expect(WebAddress.origin(of: URL(string: "about:blank")) == nil)
     }
 
     @Test("페이지가 스스로 다른 사이트로 넘기는 것만 막는다")

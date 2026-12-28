@@ -80,6 +80,7 @@ enum WebAddress {
     }
 
     /// 앱이 페이지 대신 받아도 되는 그림 주소인지. 인터넷 페이지가 집 안 기기(공유기 등)의 그림을 읽지 못하게 한다.
+    /// 주소에 적힌 이름만 본다. 보통 도메인이 집 안 IP 를 가리키게 해 둔 경우까지는 걸러내지 못한다.
     static func canFetchImage(page: URL?, target: URL) -> Bool {
         guard isWeb(target), let host = target.host?.lowercased(), !host.isEmpty else { return false }
         return !isLocal(host) || host == page?.host?.lowercased()
@@ -97,8 +98,17 @@ enum WebAddress {
             // "127.1", "0x7f.0.0.1" 처럼 줄여 쓴 IP. 정상 도메인의 마지막 부분은 숫자로 시작하지 않는다.
             return host.split(separator: ".").last?.first?.isNumber ?? true
         }
+        // 0 으로 시작하는 칸은 8진수로 읽힐 수 있어 뜻이 분명하지 않다.
+        if host.split(separator: ".").contains(where: { $0.count > 1 && $0.hasPrefix("0") }) { return true }
         return a == 0 || a == 10 || a == 127 || (a == 169 && b == 254) || (a == 192 && b == 168)
             || (a == 172 && (16...31).contains(b)) || (a == 100 && (64...127).contains(b))
+    }
+
+    /// 그림을 나눠 보관할 때 쓰는 페이지의 출처. 알 수 없으면 nil(보관하지 않는다).
+    static func origin(of page: URL?) -> String? {
+        guard let page, isWeb(page), let scheme = page.scheme?.lowercased(),
+              let host = page.host?.lowercased(), !host.isEmpty else { return nil }
+        return "\(scheme)://\(host):\(page.port ?? (scheme == "https" ? 443 : 80))"
     }
 
     /// 다음에 이어 볼 주소로 저장할 글. 로그인 정보로 보이는 값이 있으면 `?` 뒤를 통째로 뺀다.
@@ -107,11 +117,17 @@ enum WebAddress {
         parts.user = nil
         parts.password = nil
         parts.fragment = nil
-        let words = ["token", "auth", "session", "passw", "secret", "signature", "apikey", "api_key", "credential"]
-        let names: Set<String> = ["key", "code", "sid", "sig", "pwd", "ticket", "jwt", "otp"]
+        let words = [
+            "token", "oauth", "session", "passw", "secret", "signature", "apikey", "accesskey", "credential", "assertion",
+        ]
+        let names: Set<String> = [
+            "auth", "authorization", "authkey", "key", "code", "sid", "sig", "pwd", "ticket", "jwt", "otp", "state", "sso",
+            "refresh",
+        ]
         let isPrivate = (parts.queryItems ?? []).contains { item in
-            let name = item.name.lowercased()
-            return names.contains(name) || words.contains { name.contains($0) }
+            let name = item.name.lowercased().filter { $0.isLetter || $0.isNumber }
+            // 값 안에 다른 주소가 통째로 들어 있으면 그 안의 로그인 정보까지는 알 수 없다.
+            return names.contains(name) || words.contains { name.contains($0) } || item.value?.contains("://") == true
         }
         if isPrivate { parts.query = nil }
         return parts.string

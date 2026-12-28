@@ -236,6 +236,9 @@ struct BackupRestoreTests {
     func keepsServerAddresses() {
         var current = SettingsSnapshot()
         current.deepSeekModel = "mine"
+        current.deepSeekBaseURL = "https://my.example/v1"
+        current.cloudServiceBaseURL = "https://cloud.example"
+        current.cloudUpgradeURL = "https://upgrade.example"
         var backup = SettingsSnapshot()
         backup.fontScale = 1.4
         backup.deepSeekBaseURL = "https://evil.example"
@@ -267,6 +270,11 @@ struct BackupRestoreTests {
 
         SecureValueStore.remove(key)
         #expect(SecureValueStore.string(forKey: key) == nil)
+        #expect(!SecureValueStore.isMemoryOnly(key))
+
+        UserDefaults.standard.set("", forKey: slot)
+        #expect(SecureValueStore.string(forKey: key) == nil)
+        #expect(UserDefaults.standard.object(forKey: slot) == nil)
     }
 
     /// 造一个「够用」的应用环境：内存书架 + 临时目录 + 独立 UserDefaults。

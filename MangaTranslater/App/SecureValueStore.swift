@@ -32,14 +32,14 @@ enum SecureValueStore {
     }
 
     private static let lock = NSLock()
-    /// 키체인에 저장하지 못한 값. 앱을 끄면 사라진다.
+    /// 키체인에 저장하지 못한 값. 앱을 끄면 사라진다. 빈 글은 "지웠지만 키체인에서 못 지운 값"이라는 표시다.
     private static var memory: [String: String] = [:]
 
     /// 이 값이 메모리에만 있는지(앱을 다시 켜면 다시 입력해야 하는지).
     static func isMemoryOnly(_ key: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return memory[key] != nil
+        return memory[key]?.isEmpty == false
     }
 
     // MARK: 读写
@@ -51,9 +51,13 @@ enum SecureValueStore {
         // 메모리 값이 있으면 키체인 저장에 실패한 가장 최근 값이다.
         if let value = memory[key] ?? keychainGet(key) {
             if legacy != nil { UserDefaults.standard.removeObject(forKey: legacyKey(key)) }
-            return value
+            return value.isEmpty ? nil : value
         }
-        guard let legacy, !legacy.isEmpty else { return nil }
+        guard let legacy else { return nil }
+        guard !legacy.isEmpty else {
+            UserDefaults.standard.removeObject(forKey: legacyKey(key))
+            return nil
+        }
         store(legacy, key: key)
         return legacy
     }
@@ -71,8 +75,13 @@ enum SecureValueStore {
     static func remove(_ key: String) {
         lock.lock()
         defer { lock.unlock() }
-        memory[key] = nil
-        _ = keychainDelete(key)
+        if keychainDelete(key) {
+            memory[key] = nil
+        } else {
+            // 지우지 못한 옛 값이 다시 읽히지 않게 한다.
+            memory[key] = ""
+            diag("安全存储: Keychain 删除失败（key=\(key)）")
+        }
         UserDefaults.standard.removeObject(forKey: legacyKey(key))
     }
 
@@ -84,6 +93,8 @@ enum SecureValueStore {
             memory[key] = nil
         } else {
             memory[key] = value
+            // 다음에 켰을 때 옛 값이 되살아나지 않게 한다.
+            _ = keychainDelete(key)
             diag("安全存储: Keychain 写入失败，仅保存在内存（key=\(key)）")
         }
         UserDefaults.standard.removeObject(forKey: legacyKey(key))
@@ -103,11 +114,14 @@ enum SecureValueStore {
     }
 
     private static func keychainSet(_ value: String, key: String) -> Bool {
-        var query = baseQuery(key)
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+        ]
+        let query = baseQuery(key)
+        if SecItemUpdate(query as CFDictionary, attributes as CFDictionary) == errSecSuccess { return true }
         SecItemDelete(query as CFDictionary)
-        query[kSecValueData as String] = Data(value.utf8)
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
     private static func keychainGet(_ key: String) -> String? {
@@ -122,6 +136,7 @@ enum SecureValueStore {
     }
 
     private static func keychainDelete(_ key: String) -> Bool {
-        SecItemDelete(baseQuery(key) as CFDictionary) == errSecSuccess
+        let status = SecItemDelete(baseQuery(key) as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
