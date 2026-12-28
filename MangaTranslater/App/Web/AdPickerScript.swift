@@ -44,8 +44,11 @@ enum AdPickerScript {
     const stableNames = item => [item.id, ...[...item.classList].filter(isStable).slice(0, 4)]
       .filter(name => name && isStable(name));
     // 여러 내용이 든 상자의 빈 곳을 눌렀으면, 광고 상자가 아닌 한 만화까지 숨길 수 있다.
-    if (!stableNames(target).some(isAdName) && target.localName !== 'dialog'
-        && [...target.childNodes].filter(isShown).length > 1) return null;
+    // 창(dialog)은 그림이 여럿이면 만화 창으로 본다. 창 바깥을 눌러도 창이 눌린 것으로 나온다.
+    const count = target.localName === 'dialog'
+      ? target.querySelectorAll('img, iframe, canvas, video').length
+      : [...target.childNodes].filter(isShown).length;
+    if (count > 1 && !stableNames(target).some(isAdName)) return null;
 
     // 광고를 감싼 빈 상자까지 고른다. 다른 내용이 함께 든 상자로는 올라가지 않는다.
     let node = target;
@@ -100,11 +103,11 @@ enum AdPickerScript {
       let url;
       try { url = new URL(raw, document.baseURI); } catch (e) { return ''; }
       if (site(url.hostname) === site(location.hostname)) return '';
-      // 만화 그림에도 같은 광고 링크를 걸어 두는 사이트가 있다. 더 큰 것이나 덜 받은 그림이 함께 걸리면 쓰지 않는다.
+      // 만화 그림에도 같은 광고 링크를 걸어 두는 사이트가 있다. 더 큰 것이나 덜 받은 그림(임시 그림 포함)이 함께 걸리면 쓰지 않는다.
       const size = Math.max(area(link), area(target));
       const isSafe = selector => [...document.querySelectorAll(selector)].every(other => other === link
         || ([other, ...other.querySelectorAll('*')].every(item => area(item) <= size * 1.5)
-          && [...other.querySelectorAll('img')].every(image => image.complete)));
+          && [...other.querySelectorAll('img')].every(image => image.complete && image.naturalWidth > 2)));
       const start = raw.match(/^(?:https?:)?\/\/([^\/?#]+)\//i);
       if (start && start[1] === url.hostname && isAdName(url.hostname)) {
         const whole = link.localName + '[' + name + '^="' + start[0] + '"]';
