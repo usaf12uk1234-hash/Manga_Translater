@@ -393,6 +393,31 @@ struct TranslationControllerTests {
         #expect(second.hasTranslation(for: Self.manga, page: 0))
     }
 
+    @Test("저장된 파일이 깨졌으면 다시 번역한다")
+    func brokenCacheFileIsTranslatedAgain() async throws {
+        let (settings, defaults, suite) = try Self.makeSettings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let root = try TestFileSystem.makeTemporaryDirectory()
+        defer { TestFileSystem.remove(root) }
+        settings.translationBackend = .bringYourOwnKey
+        let key = PageTranslationKey(
+            manga: Self.manga, chapterID: "", page: 0, source: settings.sourceLanguage,
+            target: settings.targetLanguage, backend: settings.translationBackend
+        )
+        let folder = root.appendingPathComponent(key.mangaStem, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appendingPathComponent(key.pageFileName + ".png"))
+
+        let translator = StubTranslator()
+        let controller = Self.makeController(
+            settings: settings, recognizer: StubRecognizer(lineCount: 1),
+            translator: translator, store: TranslationStore(root: root)
+        )
+        controller.toggle(manga: Self.manga, currentPage: 0, preloaded: Self.preloaded(pages: 0...0))
+        await Self.settle(controller, expecting: 1)
+        #expect(translator.callCount == 1)
+    }
+
     @Test("속성: 앱을 다시 켜면 저장되지 않은 쪽만 번역한다", arguments: 0..<20)
     func onlyMissingPagesAreTranslated(seed: Int) async throws {
         var random = SeededRandom(seed: UInt64(seed))

@@ -53,6 +53,7 @@ final class AdBlocker {
 
     /// 직접 넣은 주소의 규칙. `lists` 의 개수로 상태를 정하므로 섞지 않는다.
     @ObservationIgnored private var customList: WKContentRuleList?
+    @ObservationIgnored private var lastEdit: Task<Bool, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     private static let customKey = "webReader.adBlock.custom"
     private static let customIdentifier = "mt-userblock"
@@ -69,30 +70,40 @@ final class AdBlocker {
     /// - Returns: 막을 수 있는 주소가 아니면 false.
     func block(_ input: String) async -> Bool {
         guard let address = AdBlockRules.customAddress(from: input) else { return false }
-        if !customAddresses.contains(address) { await setCustom(customAddresses + [address]) }
-        return true
+        return await edit { $0.contains(address) ? $0 : $0 + [address] }
     }
 
     func unblock(_ address: String) async {
-        await setCustom(customAddresses.filter { $0 != address })
+        _ = await edit { $0.filter { $0 != address } }
     }
+
+    /// 진행 중인 추가·삭제가 규칙에 반영될 때까지 기다린다.
+    func waitForEdits() async { _ = await lastEdit?.value }
 
     func blocksByHand(_ url: URL) -> Bool { AdBlockRules.matches(url, custom: customAddresses) }
 
-    private func setCustom(_ addresses: [String]) async {
-        customAddresses = addresses
-        defaults.set(addresses, forKey: Self.customKey)
-        await compileCustom()
-        onChange?()
-    }
-
-    private func compileCustom() async {
-        let addresses = customAddresses
-        let list = addresses.isEmpty
-            ? nil
-            : await Self.compile(AdBlockRules.custom(addresses), identifier: Self.customIdentifier)
-        // 만드는 사이 목록이 또 바뀌었으면 나중 것이 이긴다.
-        if addresses == customAddresses { customList = list }
+    /// 한 번에 하나씩 처리한다. 규칙을 만들지 못하면 목록과 이전 규칙을 그대로 둔다.
+    private func edit(_ change: @escaping @MainActor ([String]) -> [String]) async -> Bool {
+        let previous = lastEdit
+        let task = Task { @MainActor () -> Bool in
+            _ = await previous?.value
+            let addresses = change(customAddresses)
+            guard addresses != customAddresses || customList == nil else { return true }
+            var list: WKContentRuleList?
+            if !addresses.isEmpty {
+                list = await Self.compile(AdBlockRules.custom(addresses), identifier: Self.customIdentifier)
+                if list == nil { return false }
+            }
+            customList = list
+            if addresses != customAddresses {
+                customAddresses = addresses
+                defaults.set(addresses, forKey: Self.customKey)
+            }
+            onChange?()
+            return true
+        }
+        lastEdit = task
+        return await task.value
     }
 
     /// 기본 규칙과 저장된 규칙이 준비되면 돌아온다. 새 목록 받기는 뒤에서 이어진다.
@@ -105,7 +116,7 @@ final class AdBlocker {
     }
 
     private func loadStored() async {
-        await compileCustom()
+        _ = await edit { $0 }
         let basic = Self.prefix + "v\(Self.version)-basic"
         if let list = await Self.compile(AdBlockRules.builtIn(), identifier: basic) { lists[basic] = list }
         for identifier in await Self.storedIdentifiers() where identifier != basic {

@@ -58,7 +58,13 @@ struct BlockedAddressList: View {
             }
         }
         .onAppear { if original == nil { original = adBlocker.customAddresses } }
-        .onDisappear { if let original, original != adBlocker.customAddresses { onChanged() } }
+        .onDisappear {
+            let before = original
+            Task {
+                await adBlocker.waitForEdits()
+                if let before, before != adBlocker.customAddresses { onChanged() }
+            }
+        }
     }
 
     private func add() {
@@ -66,7 +72,8 @@ struct BlockedAddressList: View {
         Task {
             let added = await adBlocker.block(text)
             isInvalid = !added
-            if added { input = "" }
+            // 기다리는 사이 새로 적기 시작한 글은 지우지 않는다.
+            if added, input == text { input = "" }
         }
     }
 }

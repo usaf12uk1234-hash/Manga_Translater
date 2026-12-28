@@ -274,8 +274,14 @@ final class TranslationController {
 
     private func enqueue(manga: Manga, chapterID: String, page: Int, image: PlatformImage) {
         let key = makeKey(manga, chapterID, page)
+        if memory[key] != nil || cacheProbe[key] == true { return }
         // 디스크까지 확인한다. 메모리만 보면 앱을 다시 켠 뒤 저장된 쪽을 처음부터 다시 번역한다.
-        if hasTranslation(for: manga, chapterID: chapterID, page: page) { return }
+        // 파일이 있어도 깨져 있으면 다시 번역해야 하므로 실제로 읽어 본다.
+        if cacheProbe[key] == nil {
+            let isStored = store.image(for: key) != nil
+            cacheProbe[key] = isStored
+            if isStored { return }
+        }
         if jobs[key] != nil || running.contains(key) || textlessPages.contains(key) { return }
         jobs[key] = Job(manga: manga, chapterID: chapterID, page: page, image: image)
         queue.append(key)

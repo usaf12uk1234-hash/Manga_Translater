@@ -80,8 +80,7 @@ struct WebReaderView: View {
         }
         .sheet(isPresented: $isEditingBlockList) {
             BlockedAddressList(adBlocker: model.adBlocker, blocksAds: model.blocksAds) {
-                // 이미 화면에 뜬 광고는 새로 열어야 사라진다.
-                if model.blocksAds, model.pageURL != nil { model.webView.reload() }
+                model.reloadForBlockList()
             }
         }
         .disabled(isClearing)

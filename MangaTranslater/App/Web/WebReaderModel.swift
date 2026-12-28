@@ -182,6 +182,11 @@ final class WebReaderModel: NSObject {
         Task { _ = await adBlocker.block(host) }
     }
 
+    /// 이미 화면에 뜬 광고는 새로 열어야 사라진다.
+    func reloadForBlockList() {
+        if blocksAds, !isRetired, webView.url != nil { webView.reload() }
+    }
+
     func goBack() { webView.goBack() }
     func goForward() { webView.goForward() }
 

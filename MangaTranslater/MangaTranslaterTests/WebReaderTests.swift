@@ -101,6 +101,8 @@ struct WebReaderRulesTests {
         ("https://a.example/1?authorization=x", "https://a.example/1"),
         ("https://a.example/1?next=https://b.example/?t=1", "https://a.example/1"),
         ("https://a.example/1?author=kim", "https://a.example/1?author=kim"),
+        ("https://a.example/1?client_auth=x", "https://a.example/1"),
+        ("https://a.example/1?authorization_code=x", "https://a.example/1"),
     ])
     func storedAddress(input: String, expected: String) throws {
         #expect(WebAddress.storable(try #require(URL(string: input))) == expected)
@@ -222,6 +224,18 @@ struct AdBlockRulesTests {
     @Test("너무 넓거나 주소가 아닌 글은 받지 않는다", arguments: ["", "com", "co.kr", "광고 주소", "javascript:alert(1)", "a..b", "file:///x"])
     func rejectsCustomAddresses(input: String) {
         #expect(AdBlockRules.customAddress(from: input) == nil)
+    }
+
+    @Test("경로로 막은 주소는 포트가 있어도 맞고, 끝에 / 가 없는 주소도 맞는다")
+    func customAddressForms() throws {
+        let address = try #require(AdBlockRules.customAddress(from: "https://ads.example.com:8443/banner"))
+        func blocks(_ text: String, _ custom: String) throws -> Bool {
+            AdBlockRules.matches(try #require(URL(string: text)), custom: [custom])
+        }
+        #expect(try blocks("https://ads.example.com:8443/banner", address))
+        #expect(try blocks("https://ads.example.com/banner/1.js", address))
+        #expect(try !blocks("https://ads.example.com/comic/1.jpg", address))
+        #expect(try blocks("https://ads.example.com", "ads.example.com"))
     }
 
     @Test("직접 막은 주소는 누른 링크와 새 창이라도 묻고, 차단을 끄면 묻지 않는다")

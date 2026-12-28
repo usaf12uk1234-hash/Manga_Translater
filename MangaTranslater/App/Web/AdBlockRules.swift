@@ -62,33 +62,52 @@ enum AdBlockRules {
               }) else { return nil }
         var path = url.path(percentEncoded: true)
         while path.hasSuffix("/") { path.removeLast() }
-        let address = host + path
-        return customFilter(address) == nil ? nil : address
+        return host + path
     }
 
     /// 직접 넣은 주소의 규칙. 화면 전체 이동은 여기서 막지 않는다(빈 화면만 남으므로 앱이 물어본다).
     static func custom(_ addresses: [String]) -> String {
-        json(addresses.flatMap { address in
-            networkRules(
-                "||" + customBody(address)
-                    + "$script,image,stylesheet,font,media,xhr,websocket,ping,other,subdocument",
-                action: "block"
-            )
+        json(addresses.flatMap { address -> [[String: Any]] in
+            let action = ["type": "block"]
+            return [
+                [
+                    "trigger": [
+                        "url-filter": customFilter(address),
+                        "resource-type": [
+                            "script", "image", "style-sheet", "font", "media", "fetch", "websocket", "ping", "other",
+                        ],
+                    ] as [String: Any],
+                    "action": action,
+                ],
+                [
+                    "trigger": [
+                        "url-filter": customFilter(address),
+                        "resource-type": ["document"],
+                        "load-context": ["child-frame"],
+                    ] as [String: Any],
+                    "action": action,
+                ],
+            ]
         })
     }
 
     static func matches(_ url: URL, custom addresses: [String]) -> Bool {
-        addresses.contains { address in
-            guard let filter = customFilter(address) else { return false }
-            return url.absoluteString.range(of: filter, options: [.regularExpression, .caseInsensitive]) != nil
+        // 웹 화면은 "https://a.com" 을 "https://a.com/" 으로 바꿔 다룬다.
+        var text = url.absoluteString
+        if var parts = URLComponents(url: url, resolvingAgainstBaseURL: true), parts.path.isEmpty {
+            parts.path = "/"
+            text = parts.string ?? text
+        }
+        return addresses.contains { address in
+            text.range(of: customFilter(address), options: [.regularExpression, .caseInsensitive]) != nil
         }
     }
 
-    private static func customBody(_ address: String) -> String {
-        address.contains("/") ? address : address + "^"
+    private static func customFilter(_ address: String) -> String {
+        guard let slash = address.firstIndex(of: "/") else { return hostPrefix + escape(address) + "[/:]" }
+        // 경로까지 적은 경우 포트는 있어도 없어도 맞는다.
+        return hostPrefix + escape(String(address[..<slash])) + "(:[0-9]+)?" + escape(String(address[slash...]))
     }
-
-    private static func customFilter(_ address: String) -> String? { urlFilter(customBody(address)) }
 
     static func convert(_ text: String) -> Converted {
         var blocks: [[String: Any]] = []
