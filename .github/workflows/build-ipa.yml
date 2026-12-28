@@ -262,7 +262,7 @@ jobs:
         env:
           TEST_RUNNER_AD_LISTS_LIVE: "1"
         run: |
-          set -o pipefail
+          set +e -o pipefail
           xcodebuild test \
             -project "MangaTranslater.xcodeproj" \
             -scheme "MangaTranslater" \
@@ -271,7 +271,12 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             -only-testing:MangaTranslaterTests/AdBlockRulesTests \
-            2>&1 | tee /tmp/adblock-tests.log | grep -E "AD_LISTS|✘|error:|Test run with"
+            > /tmp/adblock-tests.log 2>&1
+          STATUS=$?
+          # 결과 숫자를 실행 화면에 남긴다(로그는 로그인해야 볼 수 있다).
+          grep -hE "AD_LISTS|✘|Test run with" /tmp/adblock-tests.log | sort -u | head -12 | sed 's/^/::notice::[광고 목록] /'
+          grep -q "AD_LISTS" /tmp/adblock-tests.log || echo "::warning::[광고 목록] 실제 목록 시험이 돌지 않았습니다"
+          exit $STATUS
 
       # 수정(2026-12): 느린 러너에서는 병렬 실행 중 시간 검사 테스트가 실패할 수 있다.
       # 해당 묶음만 따로 돌려 실제 오류인지 구분한다. 전체 결과는 그대로 실패로 남는다.
