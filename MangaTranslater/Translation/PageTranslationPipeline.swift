@@ -9,6 +9,7 @@
 import Foundation
 import CoreGraphics
 import UIKit
+import AppCore
 
 @MainActor
 struct PageTranslationPipeline {
