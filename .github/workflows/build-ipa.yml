@@ -250,9 +250,36 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             -skip-testing:MangaTranslaterTests/TranslationCoreTests \
             -skip-testing:MangaTranslaterTests/MangaOCRTests \
+            -skip-testing:MangaTranslaterTests/TranslationControllerTests \
+            -skip-testing:MangaTranslaterTests/AppleTranslationBridgeTests \
+            -skip-testing:MangaTranslaterTests/JSSourceRuntimeTests \
             2>&1 | tee /tmp/unit-tests.log
           # 守卫：一条都没跑（选择器写坏 / 构建失败被吞掉）必须红
           grep -qE "Test run with [0-9]{3,} tests" /tmp/unit-tests.log
+
+      # 수정(2026-12): 시간을 재는 묶음은 전체 병렬 실행에서 빼고 하나씩 따로 돌린다.
+      # 900개 넘는 테스트와 함께 돌면 1초 타이머가 150초 뒤에 깨어난 적이 있다(실행 18).
+      # 건너뛰는 것이 아니다. 여기서 하나라도 실패하거나 0개가 돌면 전체가 실패한다.
+      - name: Run timing-sensitive suites alone
+        if: ${{ !cancelled() && steps.sim.outputs.udid != '' }}
+        run: |
+          set +e -o pipefail
+          FAILED=0
+          : > /tmp/timing-tests.log
+          for suite in TranslationControllerTests AppleTranslationBridgeTests JSSourceRuntimeTests; do
+            xcodebuild test \
+              -project "MangaTranslater.xcodeproj" \
+              -scheme "MangaTranslater" \
+              -destination "id=${{ steps.sim.outputs.udid }}" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              -only-testing:MangaTranslaterTests/$suite \
+              2>&1 | tee /tmp/suite.log || FAILED=1
+            grep -qE "Test run with [1-9][0-9]* tests" /tmp/suite.log || FAILED=1
+            cat /tmp/suite.log >> /tmp/timing-tests.log
+          done
+          exit $FAILED
 
       # 추가(2026-12): 공개 광고 차단 목록을 실제로 받아 WebKit 규칙으로 만들어 본다.
       # 바깥 서버 사정으로 실패할 수 있으므로 전체 결과에는 영향을 주지 않는다.
@@ -278,31 +305,11 @@ jobs:
           grep -q "AD_LISTS" /tmp/adblock-tests.log || echo "::warning::[광고 목록] 실제 목록 시험이 돌지 않았습니다"
           exit $STATUS
 
-      # 수정(2026-12): 느린 러너에서는 병렬 실행 중 시간 검사 테스트가 실패할 수 있다.
-      # 해당 묶음만 따로 돌려 실제 오류인지 구분한다. 전체 결과는 그대로 실패로 남는다.
-      - name: Rerun timing-sensitive suites alone
-        if: failure()
-        run: |
-          set -o pipefail
-          for suite in TranslationControllerTests AppleTranslationBridgeTests JSSourceRuntimeTests MangaOCRTests; do
-            xcodebuild test \
-              -project "MangaTranslater.xcodeproj" \
-              -scheme "MangaTranslater" \
-              -destination "id=${{ steps.sim.outputs.udid }}" \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              -only-testing:MangaTranslaterTests/$suite \
-              2>&1 | tee /tmp/rerun.log || true
-            line=$(grep -E "recorded an issue|Test run with" /tmp/rerun.log | cut -c1-300 | head -8 | awk '{printf "%s%%0A", $0}')
-            echo "::notice::[단독 재실행] ${suite}: ${line}"
-          done
-
       # 수정(2026-12): 로그인 없이도 실패한 테스트를 볼 수 있게 요약에 표시한다.
       - name: Report test failures
         if: failure()
         run: |
-          cat /tmp/ocr-tests.log /tmp/unit-tests.log 2>/dev/null \
+          cat /tmp/ocr-tests.log /tmp/unit-tests.log /tmp/timing-tests.log 2>/dev/null \
             | grep -E "recorded an issue|error:|Test run with|Fatal error|crashed|Restarting after" \
             | sed "s#${GITHUB_WORKSPACE}/##g" | sort -u | cut -c1-600 | head -40 > /tmp/failures.txt || true
           # 여러 줄을 한 알림으로 묶는다(알림 개수 제한 때문).
