@@ -84,7 +84,8 @@ struct RegressionPropertyTests {
         for _ in 0..<Self.rounds {
             let name = random.pick(["access_token", "Session", "sid", "code", "X-Signature", "password", "jwt"])
             let text = "https://\(random.word()):SECRET@a.test/\(random.word())?\(random.word())=1&\(name)=SECRET#SECRET"
-            let stored = try #require(WebAddress.storable(try #require(URL(string: text))))
+            let url = try #require(URL(string: text))
+            let stored = try #require(WebAddress.storable(url))
             #expect(!stored.contains("SECRET"), "\(text)")
         }
     }
