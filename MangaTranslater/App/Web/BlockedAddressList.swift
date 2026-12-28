@@ -81,11 +81,7 @@ struct BlockedAddressList: View {
         .onAppear { if original == nil { original = adBlocker.customAddresses } }
         .onDisappear {
             let before = original
-            // 새로고침하면 고르기가 끊기므로, 고르러 갈 때는 새로고침하지 않는다.
-            if wantsPick {
-                onPick()
-                return
-            }
+            if wantsPick { onPick() }
             Task {
                 await adBlocker.waitForEdits()
                 if let before, before != adBlocker.customAddresses { onChanged() }

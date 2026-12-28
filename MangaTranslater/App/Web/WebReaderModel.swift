@@ -39,6 +39,8 @@ final class WebReaderModel: NSObject {
     private(set) var isHandlingPick = false
     /// 이번에 지운 광고. `failed` 는 저장하지 못해 지금만 숨긴 것이다.
     private(set) var pickedAds: [AdBlocker.HideResult] = []
+    /// 고르는 동안 미뤄 둔 새로고침.
+    @ObservationIgnored private var reloadsAfterPicking = false
 
     private(set) var translatesImages: Bool
     private(set) var blocksAds: Bool
@@ -215,6 +217,11 @@ final class WebReaderModel: NSObject {
 
     /// 이미 화면에 뜬 광고는 새로 열어야 사라진다.
     func reloadForBlockList() {
+        // 새로고침하면 고르기가 끊긴다.
+        if isPickingAds {
+            reloadsAfterPicking = true
+            return
+        }
         if blocksAds, !isRetired, webView.url != nil { webView.reload() }
     }
 
@@ -277,6 +284,10 @@ final class WebReaderModel: NSObject {
         pickingID += 1
         isPickingAds = false
         isHandlingPick = false
+        if reloadsAfterPicking {
+            reloadsAfterPicking = false
+            reloadForBlockList()
+        }
     }
 
     /// - Parameter point: 웹 화면 왼쪽 위에서 잰 자리.
@@ -285,15 +296,18 @@ final class WebReaderModel: NSObject {
         isHandlingPick = true
         let id = pickingID
         Task {
+            guard pickingID == id else { return }
             var result: AdBlocker.HideResult?
             let arguments: [String: Any] = ["x": Double(point.x), "y": Double(point.y)]
-            if let picked = await call(AdPickerScript.pick, arguments) as? [String: Any] {
+            let answer = await call(AdPickerScript.pick, arguments)
+            // 그사이 페이지가 바뀌었으면 되돌릴 수 없으므로 저장하지 않는다.
+            guard pickingID == id else { return }
+            if let picked = answer as? [String: Any] {
                 result = .failed
                 if let host = picked["host"] as? String, let selector = picked["selector"] as? String {
                     result = await adBlocker.hide(host: host, selector: selector)
                 }
             }
-            // 그사이 끝냈거나 페이지가 바뀌었다.
             guard pickingID == id else { return }
             if let result { pickedAds.append(result) }
             isHandlingPick = false
@@ -606,6 +620,7 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
         blocked = nil
         translatedCount = 0
         failuresInRow = 0
+        reloadsAfterPicking = false
         stopPickingAds()
         stopWorker()
         if let url = webView.url, let address = WebAddress.storable(url) {

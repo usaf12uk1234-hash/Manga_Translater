@@ -424,7 +424,7 @@ struct WebReaderScriptTests {
         #expect(try await height("#comic") == 300)
         _ = try await call(AdPickerScript.undo)
         #expect(try await height(".ad-box") == 100)
-        // 흔한 이름이지만 다른 사이트로 가는 링크: 상자가 아니라 링크를 저장한다.
+        // 흔한 이름이지만 광고 사이트로 가는 링크: 상자가 아니라 링크를 저장한다.
         #expect(try await tap(450) == "a[href*=\"//ads.test\"]")
         _ = try await call(AdPickerScript.undo)
         // 광고인지 알 수 없는 상자와 만화는 숨기기만 하고 저장하지 않는다.

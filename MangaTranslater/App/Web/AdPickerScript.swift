@@ -20,6 +20,14 @@ enum AdPickerScript {
     const top = y / (view ? view.scale : 1) + (view ? view.offsetTop : 0);
     const isRoot = node => !node || node === document.body || node === document.documentElement;
     const area = node => { const box = node.getBoundingClientRect(); return box.width * box.height; };
+    // 상자 자신은 크기가 없어도(display: contents 등) 안의 것이 보일 수 있다.
+    const isShown = child => {
+      if (child.nodeType !== 1) return child.nodeType === 3 && child.data.trim() !== '';
+      if ([child, ...child.querySelectorAll('*')].some(item => area(item) > 0)) return true;
+      const range = document.createRange();
+      range.selectNodeContents(child);
+      return [...range.getClientRects()].some(box => box.width * box.height > 0);
+    };
     const target = document.elementFromPoint(left, top);
     if (isRoot(target)) return null;
 
@@ -30,9 +38,7 @@ enum AdPickerScript {
       if (isRoot(parent)) break;
       const own = area(node), outer = area(parent);
       if (outer < own * 0.9 || outer > own * 1.3) break;
-      const hasMore = [...parent.childNodes].some(child => child !== node
-        && (child.nodeType === 3 ? child.data.trim() !== '' : child.nodeType === 1 && area(child) > 0));
-      if (hasMore) break;
+      if ([...parent.childNodes].some(child => child !== node && isShown(child))) break;
       node = parent;
     }
 
@@ -43,20 +49,21 @@ enum AdPickerScript {
     const isAdName = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)
       .some(word => adWords.has(word));
 
-    // 이름에 광고라고 적힌 상자: 그 자리의 상자를 가리킨다.
+    // 이름에 광고라고 적힌 상자: 그 자리의 상자를 가리킨다. 광고라고 적힌 이름은 선택자에 꼭 남긴다.
     const byName = () => {
       const ownNames = [node.id, ...[...node.classList].filter(isStable).slice(0, 4)].filter(name => name && isStable(name));
       if (!ownNames.some(isAdName)) return '';
       const parts = [];
       let current = node;
       for (; !isRoot(current); current = current.parentElement) {
-        if (current.id && isStable(current.id)
-            && document.querySelectorAll('#' + CSS.escape(current.id)).length === 1) {
-          parts.unshift('#' + CSS.escape(current.id));
+        const names = [...current.classList].filter(isStable).slice(0, 4)
+          .map(name => '.' + CSS.escape(name)).join('');
+        const id = current.id && isStable(current.id) ? '#' + CSS.escape(current.id) : '';
+        if (id && document.querySelectorAll(id).length === 1) {
+          parts.unshift(id + (current === node ? names : ''));
           break;
         }
-        const names = [...current.classList].filter(isStable).slice(0, 4);
-        let part = CSS.escape(current.localName) + names.map(name => '.' + CSS.escape(name)).join('');
+        let part = CSS.escape(current.localName) + (current === node ? id : '') + names;
         const siblings = [...(current.parentElement ? current.parentElement.children : [])]
           .filter(other => other.localName === current.localName);
         if (siblings.length > 1) part += ':nth-of-type(' + (siblings.indexOf(current) + 1) + ')';
@@ -68,7 +75,8 @@ enum AdPickerScript {
       return matches.length === 1 && matches[0] === node ? selector : '';
     };
 
-    // 다른 사이트로 가는 링크나 다른 사이트의 창: 상자가 아니라 그 링크만 가리키므로 다른 내용은 가리지 않는다.
+    // 다른 사이트로 가는 링크나 다른 사이트의 창: 상자가 아니라 똑같은 주소의 링크만 가리킨다.
+    // 만화 그림을 두는 사이트일 수도 있어, 사이트 이름에 광고라고 적혀 있을 때만 그 사이트 전체를 가리킨다.
     const byLink = () => {
       const site = host => host.split('.').slice(-2).join('.');
       const found = new Set();
@@ -81,13 +89,15 @@ enum AdPickerScript {
         try { url = new URL(item.getAttribute(name), document.baseURI); } catch (e) { continue; }
         if (!/^https?:$/.test(url.protocol) || !/^[a-z0-9.-]+$/.test(url.hostname)) continue;
         if (site(url.hostname) === site(location.hostname)) continue;
-        found.add(item.localName + '[' + name + '*="//' + url.hostname + '"]');
+        const raw = item.getAttribute(name);
+        if (isAdName(url.hostname)) found.add(item.localName + '[' + name + '*="//' + url.hostname + '"]');
+        else if (!/[\n\r\f]/.test(raw)) found.add(item.localName + '[' + name + '="' + raw.replace(/["\\]/g, '\\$&') + '"]');
       }
       return found.size > 0 && found.size <= 3 ? [...found].join(', ') : '';
     };
 
     const modal = [...document.querySelectorAll('dialog[open]')]
-      .find(box => box.matches(':modal') && (node === box || node.contains(box)));
+      .find(box => box.matches(':modal') && (box.contains(node) || node.contains(box)));
     // 창(dialog)은 숨기기만 하면 뒤쪽 화면이 계속 눌리지 않는다. 닫아야 하므로 저장할 수 없다.
     const selector = modal ? '' : (byName() || byLink());
 
