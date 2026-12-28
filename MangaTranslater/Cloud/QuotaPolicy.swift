@@ -23,8 +23,6 @@ enum QuotaPolicy {
 
     /// 每日免费额度（页）。与服务端保持一致，仅用于展示。
     static let freeDailyLimit = 10
-    /// 订阅用户的公平使用软上限（页/月），由服务端执行。
-    static let subscriptionSoftMonthlyLimit = 3000
 
     /// 东八区日历（额度按北京时间自然日切分）。
     static let quotaCalendar: Calendar = {

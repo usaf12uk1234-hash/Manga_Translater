@@ -499,3 +499,10 @@
 "web.adblock.on" = "Ads blocked";
 "web.adblock.preparing" = "Preparing…";
 "web.adblock.basic" = "Basic only";
+"web.blockList" = "Blocked addresses";
+"web.blockList.always" = "Always block";
+"web.blockList.placeholder" = "ads.example.com";
+"web.blockList.add" = "Add";
+"web.blockList.invalid" = "This address can't be blocked. Enter a site address such as ads.example.com.";
+"web.blockList.footer" = "Blocks the site and everything under it. Paste a full address to block only that path. Swipe left to remove.";
+"web.blockList.off" = "Ad blocking is off, so these addresses are not blocked right now.";

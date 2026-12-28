@@ -35,9 +35,6 @@ struct LibraryUpdateOutcome: Equatable, Sendable {
     var unknown: Int = 0
     /// 拉章节列表失败的作品数。
     var failed: Int = 0
-
-    /// 有没有值得报告的「新东西」。
-    var foundSomething: Bool { withNewChapters > 0 }
 }
 
 struct LibraryUpdateChecker: Sendable {

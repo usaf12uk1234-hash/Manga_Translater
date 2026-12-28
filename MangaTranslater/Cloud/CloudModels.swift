@@ -116,17 +116,8 @@ struct CloudSession: Codable, Equatable, Sendable {
     let expiresAt: Int
     let account: CloudAccount
 
-    var expiresAtDate: Date {
-        Date(timeIntervalSince1970: TimeInterval(expiresAt))
-    }
-
     func isExpired(now: Date = Date()) -> Bool {
         Date(timeIntervalSince1970: TimeInterval(expiresAt)) <= now
-    }
-
-    /// 距到期还有多久（秒）。已过期为 0。
-    func secondsUntilExpiry(now: Date = Date()) -> Int {
-        max(0, expiresAt - Int(now.timeIntervalSince1970))
     }
 }
 

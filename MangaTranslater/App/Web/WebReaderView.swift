@@ -18,6 +18,7 @@ struct WebReaderView: View {
     @State private var isConfirmingClear = false
     @State private var isClearing = false
     @State private var isOnScreen = false
+    @State private var isEditingBlockList = false
     @FocusState private var isEditingAddress: Bool
 
     var body: some View {
@@ -77,6 +78,12 @@ struct WebReaderView: View {
         } message: {
             Text(L("web.clearData.message"))
         }
+        .sheet(isPresented: $isEditingBlockList) {
+            BlockedAddressList(adBlocker: model.adBlocker, blocksAds: model.blocksAds) {
+                // 이미 화면에 뜬 광고는 새로 열어야 사라진다.
+                if model.blocksAds, model.pageURL != nil { model.webView.reload() }
+            }
+        }
         .disabled(isClearing)
     }
 
@@ -134,6 +141,9 @@ struct WebReaderView: View {
                     .lineLimit(1)
             }
             Spacer()
+            if WebAddress.isWeb(blocked.url) {
+                Button(L("web.blockList.always")) { model.alwaysBlock(blocked) }.font(.caption)
+            }
             Button(L("web.openAnyway")) { model.openBlocked() }.font(.caption)
             Button { model.dismissBlocked() } label: { Image(systemName: "xmark") }
                 .font(.caption)
@@ -176,6 +186,9 @@ struct WebReaderView: View {
                 status: adBlockStatus(model),
                 isOn: model.blocksAds
             ) { model.setBlocksAds(!model.blocksAds) }
+            Spacer()
+            Button { isEditingBlockList = true } label: { Image(systemName: "hand.raised") }
+                .accessibilityLabel(L("web.blockList"))
             Spacer()
             Button { isConfirmingClear = true } label: { Image(systemName: "trash") }
                 .accessibilityLabel(L("web.clearData"))

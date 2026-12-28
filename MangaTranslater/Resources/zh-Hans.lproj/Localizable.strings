@@ -499,3 +499,10 @@
 "web.adblock.on" = "拦截已开";
 "web.adblock.preparing" = "准备中";
 "web.adblock.basic" = "仅基础拦截";
+"web.blockList" = "自定义拦截地址";
+"web.blockList.always" = "始终拦截";
+"web.blockList.placeholder" = "ads.example.com";
+"web.blockList.add" = "添加";
+"web.blockList.invalid" = "无法拦截该地址。请输入网站地址，例如 ads.example.com。";
+"web.blockList.footer" = "输入网站地址会拦截该网站及其下级地址；粘贴完整网址则只拦截该路径。向左滑动可删除。";
+"web.blockList.off" = "广告拦截已关闭，目前不会拦截这些地址。";

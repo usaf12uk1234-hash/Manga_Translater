@@ -82,7 +82,8 @@ struct WebReaderRulesTests {
         #expect(next.value(forHTTPHeaderField: "Cookie") == nil)
 
         for address in ["http://192.168.0.1/a.png", "http://127.1/a.png", "http://localhost./a", "http://router/a",
-                        "http://[::1]/a", "http://0300.0250.0.1/a", "http://2130706433/a", "file:///etc/hosts"] {
+                        "http://[::1]/a", "http://0300.0250.0.1/a", "http://2130706433/a",
+                        "http://0177.0.0.1/a", "http://012.0.0.1/a", "file:///etc/hosts"] {
             let url = try #require(URL(string: address))
             #expect(ImageRedirectGuard.prepared(URLRequest(url: url), page: page, cookies: cookies) == nil, "\(address)")
         }
@@ -206,6 +207,56 @@ struct AdBlockRulesTests {
         #expect(!matches("https://myads.example.com/x.js"))
         #expect(!matches("https://ads.example.com.evil.test/x.js"))
         #expect(!matches("https://manga.test/?from=ads.example.com/"))
+    }
+
+    @Test("직접 넣은 주소를 다듬는다", arguments: [
+        ("ads.example.com", "ads.example.com"),
+        (" https://Ads.Example.com/ ", "ads.example.com"),
+        ("||ads.example.com^", "ads.example.com"),
+        ("https://ads.example.com/banner/1.js?x=2#y", "ads.example.com/banner/1.js"),
+    ])
+    func customAddresses(input: String, expected: String) {
+        #expect(AdBlockRules.customAddress(from: input) == expected)
+    }
+
+    @Test("너무 넓거나 주소가 아닌 글은 받지 않는다", arguments: ["", "com", "co.kr", "광고 주소", "javascript:alert(1)", "a..b", "file:///x"])
+    func rejectsCustomAddresses(input: String) {
+        #expect(AdBlockRules.customAddress(from: input) == nil)
+    }
+
+    @Test("직접 막은 주소는 누른 링크와 새 창이라도 묻고, 차단을 끄면 묻지 않는다")
+    func handBlockedMoves() throws {
+        let here = URL(string: "https://manga.example.com/1")
+        let ad = try #require(URL(string: "https://ads.example.net/x"))
+        func decide(following: Bool = false, blocks: Bool = true) -> WebNavigationRule.Decision {
+            WebNavigationRule.page(
+                from: here, to: ad, isScripted: false, isFollowingRequest: following,
+                blocksAds: blocks, isBlockedByHand: true
+            )
+        }
+        #expect(decide() == .ask)
+        #expect(decide(following: true) == .allow)
+        #expect(decide(blocks: false) == .allow)
+        #expect(WebNavigationRule.newWindow(from: ad, to: ad, blocksAds: true, isBlockedByHand: true) == .ask)
+    }
+
+    @MainActor
+    @Test("직접 넣은 주소는 저장되고, 지우면 규칙도 사라진다")
+    func customListIsStored() async throws {
+        let suite = "AdBlockRulesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let blocker = AdBlocker(defaults: defaults)
+        #expect(await blocker.block("ads.example.com"))
+        #expect(await blocker.block("https://ads.example.com/"))
+        #expect(await blocker.block("https://cdn.example.net/ad.js"))
+        #expect(await blocker.block("com") == false)
+        #expect(blocker.ruleLists.count == 1)
+        #expect(AdBlocker(defaults: defaults).customAddresses == ["ads.example.com", "cdn.example.net/ad.js"])
+        await blocker.unblock("ads.example.com")
+        await blocker.unblock("cdn.example.net/ad.js")
+        #expect(blocker.ruleLists.isEmpty)
+        #expect(AdBlocker(defaults: defaults).customAddresses.isEmpty)
     }
 
     @MainActor

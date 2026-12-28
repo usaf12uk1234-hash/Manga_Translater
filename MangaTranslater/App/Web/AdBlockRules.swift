@@ -43,6 +43,53 @@ enum AdBlockRules {
         })
     }
 
+    // MARK: - 직접 넣은 주소
+
+    /// 사용자가 적은 글을 `도메인` 또는 `도메인/경로` 로 다듬는다. 쓸 수 없으면 nil.
+    /// 주소 전체를 붙여 넣어도 되고, `||도메인^` 처럼 차단 목록 문법으로 적어도 된다.
+    static func customAddress(from input: String) -> String? {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("||") { text.removeFirst(2) }
+        if text.hasSuffix("^") { text.removeLast() }
+        guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
+        guard let url = URL(string: text.contains("://") ? text : "https://" + text), WebAddress.isWeb(url),
+              let host = url.host(percentEncoded: true)?.lowercased(),
+              host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty }),
+              // "com" 이나 "co.kr" 을 막으면 상관없는 사이트까지 모두 막힌다.
+              host.contains("."), !WebAddress.isPublicSuffix(host),
+              host.utf8.allSatisfy({
+                  (0x61...0x7A).contains($0) || (0x30...0x39).contains($0) || $0 == 0x2D || $0 == 0x2E
+              }) else { return nil }
+        var path = url.path(percentEncoded: true)
+        while path.hasSuffix("/") { path.removeLast() }
+        let address = host + path
+        return customFilter(address) == nil ? nil : address
+    }
+
+    /// 직접 넣은 주소의 규칙. 화면 전체 이동은 여기서 막지 않는다(빈 화면만 남으므로 앱이 물어본다).
+    static func custom(_ addresses: [String]) -> String {
+        json(addresses.flatMap { address in
+            networkRules(
+                "||" + customBody(address)
+                    + "$script,image,stylesheet,font,media,xhr,websocket,ping,other,subdocument",
+                action: "block"
+            )
+        })
+    }
+
+    static func matches(_ url: URL, custom addresses: [String]) -> Bool {
+        addresses.contains { address in
+            guard let filter = customFilter(address) else { return false }
+            return url.absoluteString.range(of: filter, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+    }
+
+    private static func customBody(_ address: String) -> String {
+        address.contains("/") ? address : address + "^"
+    }
+
+    private static func customFilter(_ address: String) -> String? { urlFilter(customBody(address)) }
+
     static func convert(_ text: String) -> Converted {
         var blocks: [[String: Any]] = []
         var exceptions: [[String: Any]] = []

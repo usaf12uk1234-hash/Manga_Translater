@@ -87,11 +87,6 @@ final class DownloadCoordinator {
     /// 最近一次操作给用户看的提示。
     var message: String?
 
-    /// 正在进行的任务数。
-    var activeJobCount: Int {
-        jobs.filter { $0.state == .pending || $0.state == .running }.count
-    }
-
     /// 全部已归档章节数。
     var archivedChapterCount: Int {
         archivedGroups.reduce(0) { $0 + $1.chapters.count }

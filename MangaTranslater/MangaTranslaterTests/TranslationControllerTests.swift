@@ -386,11 +386,40 @@ struct TranslationControllerTests {
             translator: secondTranslator,
             store: TranslationStore(root: root)
         )
-        #expect(second.hasTranslation(for: Self.manga, page: 0))
-
+        // 화면은 hasTranslation 을 부르지 않는다. 먼저 불러 두면 디스크 확인이 빠진 버그가 가려진다.
         second.toggle(manga: Self.manga, currentPage: 0, preloaded: Self.preloaded(pages: 0...0))
         await Self.settle(second)
         #expect(secondTranslator.callCount == 0)
+        #expect(second.hasTranslation(for: Self.manga, page: 0))
+    }
+
+    @Test("속성: 앱을 다시 켜면 저장되지 않은 쪽만 번역한다", arguments: 0..<20)
+    func onlyMissingPagesAreTranslated(seed: Int) async throws {
+        var random = SeededRandom(seed: UInt64(seed))
+        let (settings, defaults, suite) = try Self.makeSettings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let root = try TestFileSystem.makeTemporaryDirectory()
+        defer { TestFileSystem.remove(root) }
+        let translator = StubTranslator()
+        let controller = Self.makeController(
+            settings: settings, recognizer: StubRecognizer(lineCount: 1),
+            translator: translator, store: TranslationStore(root: root)
+        )
+
+        let pages = 0...min(3, settings.translationPrefetchWindow)
+        let stored = pages.filter { _ in Bool.random(using: &random) }
+        let earlier = TranslationStore(root: root)
+        for page in stored {
+            earlier.store(image: Self.makePage(), lines: [], for: PageTranslationKey(
+                manga: Self.manga, chapterID: "", page: page, source: settings.sourceLanguage,
+                target: settings.targetLanguage, backend: settings.translationBackend
+            ))
+        }
+        let missing = pages.count - stored.count
+        controller.toggle(manga: Self.manga, currentPage: 0, preloaded: Self.preloaded(pages: pages))
+        await Self.settle(controller, expecting: missing == 0 ? nil : missing)
+        await Self.settle(controller)
+        #expect(translator.callCount == missing, "저장된 쪽 \(stored)")
     }
 
     /// 말풍선 글자를 정해진 값으로 바꾸는 판독기.

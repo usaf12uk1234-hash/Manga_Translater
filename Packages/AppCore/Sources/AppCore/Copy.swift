@@ -43,11 +43,6 @@ public enum Copy {
         String(format: text(key), locale: Locale.current, arguments: arguments)
     }
 
-    /// 当前解析到的那张表（测试用：确认资源包真的被装进来了）。
-    public static var resolvedLanguage: String {
-        bundle.preferredLocalizations.first ?? bundle.developmentLocalization ?? "en"
-    }
-
     /// 资源包本体。
     ///
     /// **刻意不用 SwiftPM 生成的 `Bundle.module`**：它在找不到资源包时会

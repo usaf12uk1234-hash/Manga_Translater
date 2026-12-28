@@ -499,3 +499,10 @@
 "web.adblock.on" = "광고 차단";
 "web.adblock.preparing" = "목록 준비 중";
 "web.adblock.basic" = "기본 차단만";
+"web.blockList" = "직접 막은 주소";
+"web.blockList.always" = "항상 차단";
+"web.blockList.placeholder" = "ads.example.com";
+"web.blockList.add" = "추가";
+"web.blockList.invalid" = "막을 수 없는 주소예요. ads.example.com 처럼 사이트 주소를 넣어 주세요.";
+"web.blockList.footer" = "사이트 주소를 넣으면 그 사이트와 하위 주소를 모두 막습니다. 전체 주소를 붙여 넣으면 그 경로만 막습니다. 왼쪽으로 밀면 지워집니다.";
+"web.blockList.off" = "광고 차단이 꺼져 있어 지금은 이 주소들을 막지 않습니다.";

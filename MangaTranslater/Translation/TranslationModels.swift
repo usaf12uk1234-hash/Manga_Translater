@@ -122,16 +122,6 @@ enum TranslationStage: Equatable, Sendable {
     }
 }
 
-// MARK: - 一页的结果
-
-/// 一次页翻译的结果。
-struct PageTranslation {
-    /// 渲染好的、带译文的整页图。
-    var image: PlatformImage
-    /// 每条译文（缓存清单 / 导出 / 调试用）。
-    var lines: [MangaTranslatedLine]
-}
-
 // MARK: - 缓存键
 
 /// 译文缓存键：**来源 + 作品地址 + 页号**。

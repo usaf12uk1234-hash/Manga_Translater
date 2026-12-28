@@ -148,9 +148,6 @@ public struct ZipArchiveWriter {
         self.maxBytes = max(1024, maxBytes)
     }
 
-    /// 已写入的条目数。
-    public var entryCount: Int { entries.count }
-
     /// 追加一个文件。
     /// - Throws: `ZipArchiveError.invalidName` / `.duplicateEntryName` / `.tooManyBytes`
     public mutating func addFile(name: String, data: Data, date: Date = Date()) throws {

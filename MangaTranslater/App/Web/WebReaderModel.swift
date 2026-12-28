@@ -174,6 +174,14 @@ final class WebReaderModel: NSObject {
     }
 
     func dismissBlocked() { blocked = nil }
+
+    /// 막힌 이동의 사이트를 직접 넣은 차단 주소에 더한다.
+    func alwaysBlock(_ navigation: BlockedNavigation) {
+        blocked = nil
+        guard let host = navigation.url.host else { return }
+        Task { _ = await adBlocker.block(host) }
+    }
+
     func goBack() { webView.goBack() }
     func goForward() { webView.goForward() }
 
@@ -465,7 +473,8 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
             to: url,
             isScripted: navigationAction.navigationType == .other,
             isFollowingRequest: isFollowingRequest,
-            blocksAds: blocksAds
+            blocksAds: blocksAds,
+            isBlockedByHand: adBlocker.blocksByHand(url)
         )
         switch decision {
         case .allow:
@@ -487,7 +496,9 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
         guard let url = navigationAction.request.url, url.scheme?.lowercased() != "about", !url.absoluteString.isEmpty else {
             return nil
         }
-        switch WebNavigationRule.newWindow(from: webView.url, to: url, blocksAds: blocksAds) {
+        switch WebNavigationRule.newWindow(
+            from: webView.url, to: url, blocksAds: blocksAds, isBlockedByHand: adBlocker.blocksByHand(url)
+        ) {
         case .allow: load(url)
         case .ask: blocked = BlockedNavigation(url: url)
         }

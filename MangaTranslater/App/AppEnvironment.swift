@@ -507,26 +507,9 @@ final class AppEnvironment {
         await runtimePool.release(key)
     }
 
-    /// 回收全部源运行时与阅读缓存（设置页「全部重载」、或内存吃紧时调用）。
-    func releaseAllSourceRuntimes() async {
-        await runtimePool.invalidateAll()
-        await remoteReadingSource.invalidateAll()
-    }
-
     /// 文件系统里的本地作品（不依赖数据库）。
     func localBooks() -> [Manga] {
         (try? localSource.books()) ?? []
-    }
-
-    /// 本地作品的封面缩略图（取首页 → 缩放 → 缓存）。取不到返回 nil。
-    ///
-    /// 只在 `sourceID == .local` 时可用；在线源的封面走 `loadRemoteCover(for:)`。
-    func coverThumbnail(for manga: Manga) -> Data? {
-        guard manga.sourceID == .local else { return nil }
-        let source = localSource
-        return coverCache.thumbnail(mangaID: manga.id) {
-            try source.coverData(for: manga)
-        }
     }
 
     /// 在线来源的封面原始字节（未缩放）。

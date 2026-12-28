@@ -37,6 +37,8 @@ final class AdBlocker {
     }
 
     private(set) var state: State = .preparing
+    /// 사용자가 직접 넣은 차단 주소. 넣은 순서대로.
+    private(set) var customAddresses: [String]
 
     /// 변환 방법이 바뀌면 올린다. 예전 규칙을 다시 쓰지 않게 된다.
     private static let version = 1
@@ -49,7 +51,49 @@ final class AdBlocker {
     /// 적용할 규칙이 바뀌었을 때.
     @ObservationIgnored var onChange: (() -> Void)?
 
-    var ruleLists: [WKContentRuleList] { Array(lists.values) }
+    /// 직접 넣은 주소의 규칙. `lists` 의 개수로 상태를 정하므로 섞지 않는다.
+    @ObservationIgnored private var customList: WKContentRuleList?
+    @ObservationIgnored private let defaults: UserDefaults
+    private static let customKey = "webReader.adBlock.custom"
+    private static let customIdentifier = "mt-userblock"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        customAddresses = defaults.stringArray(forKey: Self.customKey) ?? []
+    }
+
+    var ruleLists: [WKContentRuleList] { Array(lists.values) + (customList.map { [$0] } ?? []) }
+
+    // MARK: - 직접 넣은 주소
+
+    /// - Returns: 막을 수 있는 주소가 아니면 false.
+    func block(_ input: String) async -> Bool {
+        guard let address = AdBlockRules.customAddress(from: input) else { return false }
+        if !customAddresses.contains(address) { await setCustom(customAddresses + [address]) }
+        return true
+    }
+
+    func unblock(_ address: String) async {
+        await setCustom(customAddresses.filter { $0 != address })
+    }
+
+    func blocksByHand(_ url: URL) -> Bool { AdBlockRules.matches(url, custom: customAddresses) }
+
+    private func setCustom(_ addresses: [String]) async {
+        customAddresses = addresses
+        defaults.set(addresses, forKey: Self.customKey)
+        await compileCustom()
+        onChange?()
+    }
+
+    private func compileCustom() async {
+        let addresses = customAddresses
+        let list = addresses.isEmpty
+            ? nil
+            : await Self.compile(AdBlockRules.custom(addresses), identifier: Self.customIdentifier)
+        // 만드는 사이 목록이 또 바뀌었으면 나중 것이 이긴다.
+        if addresses == customAddresses { customList = list }
+    }
 
     /// 기본 규칙과 저장된 규칙이 준비되면 돌아온다. 새 목록 받기는 뒤에서 이어진다.
     func prepare() async {
@@ -61,6 +105,7 @@ final class AdBlocker {
     }
 
     private func loadStored() async {
+        await compileCustom()
         let basic = Self.prefix + "v\(Self.version)-basic"
         if let list = await Self.compile(AdBlockRules.builtIn(), identifier: basic) { lists[basic] = list }
         for identifier in await Self.storedIdentifiers() where identifier != basic {

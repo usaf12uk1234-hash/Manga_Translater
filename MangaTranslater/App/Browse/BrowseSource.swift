@@ -80,12 +80,4 @@ struct BrowseSource: Identifiable, Hashable, Sendable {
             subtitle: server.normalizedBaseURL
         )
     }
-
-    var iconName: String {
-        switch kind {
-        case .komga, .kavita: return "server.rack"
-        case .local: return "folder"
-        case .remote: return "shippingbox"
-        }
-    }
 }

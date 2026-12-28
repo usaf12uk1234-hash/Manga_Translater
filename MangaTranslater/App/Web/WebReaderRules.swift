@@ -32,9 +32,15 @@ enum WebAddress {
         guard let host = url?.host?.lowercased(), !host.isEmpty else { return nil }
         let parts = host.split(separator: ".")
         guard parts.count > 2, !parts.allSatisfy({ Int($0) != nil }) else { return host }
-        let secondLevel: Set<Substring> = ["co", "com", "ne", "or", "go", "ac", "net", "org", "gov", "edu", "re", "pe"]
-        let keep = parts[parts.count - 1].count == 2 && secondLevel.contains(parts[parts.count - 2]) ? 3 : 2
+        let keep = isPublicSuffix(parts.suffix(2).joined(separator: ".")) ? 3 : 2
         return parts.suffix(keep).joined(separator: ".")
+    }
+
+    /// "co.kr" 처럼 여러 사이트가 함께 쓰는 끝부분인지.
+    static func isPublicSuffix(_ host: String) -> Bool {
+        let secondLevel: Set<Substring> = ["co", "com", "ne", "or", "go", "ac", "net", "org", "gov", "edu", "re", "pe"]
+        let parts = host.split(separator: ".")
+        return parts.count == 2 && parts[1].count == 2 && secondLevel.contains(parts[0])
     }
 
     /// 브라우저 기본값(strict-origin-when-cross-origin)과 같은 Referer.
@@ -179,16 +185,19 @@ enum WebNavigationRule {
     /// - Parameters:
     ///   - isScripted: 사용자가 누른 링크·양식·뒤로 가기가 아니라 페이지가 스스로 옮기는 경우.
     ///   - isFollowingRequest: 이미 허락한 이동의 중간 단계(서버가 다른 주소로 넘기는 경우).
+    ///   - isBlockedByHand: 사용자가 직접 넣은 차단 주소인 경우. 누른 링크라도 묻는다.
     static func page(
         from current: URL?,
         to target: URL,
         isScripted: Bool,
         isFollowingRequest: Bool,
-        blocksAds: Bool
+        blocksAds: Bool,
+        isBlockedByHand: Bool = false
     ) -> Decision {
         if target.scheme?.lowercased() == "about" { return .allow }
         // 앱스토어 등 다른 앱을 여는 주소는 웹 화면에서 처리할 수 없으므로 항상 묻는다.
         guard WebAddress.isWeb(target) else { return .ask }
+        if blocksAds, isBlockedByHand, !isFollowingRequest { return .ask }
         guard blocksAds, isScripted, !isFollowingRequest, let site = WebAddress.site(of: current) else { return .allow }
         return site == WebAddress.site(of: target) ? .allow : .ask
     }
@@ -199,9 +208,12 @@ enum WebNavigationRule {
     }
 
     /// 새 창을 열려고 할 때. 허락하면 지금 화면에서 연다.
-    static func newWindow(from current: URL?, to target: URL, blocksAds: Bool) -> Decision {
+    static func newWindow(
+        from current: URL?, to target: URL, blocksAds: Bool, isBlockedByHand: Bool = false
+    ) -> Decision {
         guard WebAddress.isWeb(target) else { return .ask }
         guard blocksAds else { return .allow }
+        if isBlockedByHand { return .ask }
         return WebAddress.site(of: current) == WebAddress.site(of: target) ? .allow : .ask
     }
 }
