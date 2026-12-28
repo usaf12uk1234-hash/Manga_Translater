@@ -189,7 +189,7 @@ def check_config_files(errors):
         errors.append(f"{workflow} 不存在")
     else:
         text = io.open(workflow, encoding="utf-8").read()
-        for key in ["name: Build IPA", "build-ipa:", "test:", "release:",
+        for key in ["name: Build IPA", "build-ipa:", "xcodebuild test", "release:",
                     "MangaTranslater.xcodeproj", "MangaTranslater.ipa"]:
             if key not in text:
                 errors.append(f"workflow 缺少 {key}")

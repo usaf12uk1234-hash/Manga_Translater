@@ -53,8 +53,7 @@ bash tools/preflight.sh
 
 | job | 作用 |
 |---|---|
-| `build-ipa` | 无签名 archive → `codesign --sign -`（ad-hoc）→ `ditto` 打 ipa → 上传 artifact |
-| `test` | 在镜像上最新的 iPhone 模拟器执行 `xcodebuild test` |
+| `build-ipa` | 无签名 archive → `codesign --sign -`（ad-hoc）→ `ditto` 打 ipa → 上传 artifact；随后在同一台机器上用最新的 iPhone 模拟器执行 `xcodebuild test` |
 | `release` | 仅 `v*` tag：创建 Release（附 ipa）并生成 AltStore `source.json` |
 
 另有 `.github/workflows/pages.yml` 部署官网（`website/`）。
