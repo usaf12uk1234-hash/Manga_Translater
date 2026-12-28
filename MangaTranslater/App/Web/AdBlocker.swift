@@ -73,6 +73,13 @@ final class AdBlocker {
         return await edit { $0.contains(address) ? $0 : $0 + [address] }
     }
 
+    /// 화면에서 눌러 지운 광고를 다음에도 숨긴다.
+    func hide(host: String, selector: String) async -> String? {
+        guard let entry = AdBlockRules.hiddenEntry(host: host, selector: selector),
+              await edit({ $0.contains(entry) ? $0 : $0 + [entry] }) else { return nil }
+        return entry
+    }
+
     func unblock(_ address: String) async {
         _ = await edit { $0.filter { $0 != address } }
     }

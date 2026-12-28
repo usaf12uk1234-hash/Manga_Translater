@@ -52,6 +52,7 @@ struct WebReaderView: View {
                 ProgressView(value: min(max(model.progress, 0), 1)).progressViewStyle(.linear)
             }
             if let blocked = model.blocked { blockedBanner(blocked, model) }
+            if model.isPickingAds { pickingBanner(model) }
             ZStack {
                 WebReaderContainer(webView: model.webView).id(ObjectIdentifier(model.webView))
                 if model.pageURL == nil, !model.isLoading { startPage }
@@ -79,9 +80,13 @@ struct WebReaderView: View {
             Text(L("web.clearData.message"))
         }
         .sheet(isPresented: $isEditingBlockList) {
-            BlockedAddressList(adBlocker: model.adBlocker, blocksAds: model.blocksAds) {
-                model.reloadForBlockList()
-            }
+            BlockedAddressList(
+                adBlocker: model.adBlocker,
+                blocksAds: model.blocksAds,
+                canPick: model.pageURL != nil,
+                onPick: { model.startPickingAds() },
+                onChanged: { model.reloadForBlockList() }
+            )
         }
         .disabled(isClearing)
     }
@@ -147,6 +152,27 @@ struct WebReaderView: View {
             Button { model.dismissBlocked() } label: { Image(systemName: "xmark") }
                 .font(.caption)
                 .accessibilityLabel(L("web.dismiss"))
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private func pickingBanner(_ model: WebReaderModel) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("web.pick.title")).font(.caption.bold())
+                if let last = model.pickedAds.last {
+                    Text(last == nil ? L("web.pick.once") : L("web.pick.saved"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button(L("web.pick.undo")) { model.undoPickedAd() }
+                .font(.caption)
+                .disabled(model.pickedAds.isEmpty)
+            Button(L("web.pick.done")) { model.stopPickingAds() }.font(.caption.bold())
         }
         .padding(.horizontal)
         .padding(.vertical, 8)

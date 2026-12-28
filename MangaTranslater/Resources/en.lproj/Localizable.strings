@@ -506,3 +506,10 @@
 "web.blockList.invalid" = "This address can't be blocked. Enter a site address such as ads.example.com.";
 "web.blockList.footer" = "Blocks the site and everything under it. Paste a full address to block only that path. Swipe left to remove.";
 "web.blockList.off" = "Ad blocking is off, so these addresses are not blocked right now.";
+"web.pick.start" = "Tap an ad to remove it";
+"web.pick.title" = "Tap the ad you want to remove";
+"web.pick.saved" = "Removed. It stays hidden next time too.";
+"web.pick.once" = "Removed for now. It may come back when you reopen the page.";
+"web.pick.undo" = "Undo";
+"web.pick.done" = "Done";
+"web.pick.entry" = "Ad removed by tapping";

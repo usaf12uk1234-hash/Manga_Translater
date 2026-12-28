@@ -286,6 +286,38 @@ struct AdBlockRulesTests {
         #expect(try !asks("https://a.test/comic", known: nil))
     }
 
+    @Test("눌러 지운 광고는 그 사이트의 숨김 규칙이 되고 주소 차단에는 쓰이지 않는다")
+    func hiddenEntries() throws {
+        let entry = try #require(AdBlockRules.hiddenEntry(host: "m.a.test", selector: "#top > div.ad-box"))
+        #expect(entry == "m.a.test###top > div.ad-box")
+        #expect(AdBlockRules.hidden(entry)?.host == "m.a.test")
+        #expect(AdBlockRules.hidden(entry)?.selector == "#top > div.ad-box")
+        #expect(AdBlockRules.hidden("ads.example.com") == nil)
+        #expect(AdBlockRules.hiddenEntry(host: "", selector: "div") == nil)
+        #expect(AdBlockRules.hiddenEntry(host: "a.test", selector: "") == nil)
+        let page = try #require(URL(string: "https://m.a.test/1"))
+        #expect(!AdBlockRules.matches(page, custom: [entry]))
+        #expect(AdBlockRules.customAddress(from: "a.test##.ad") == nil)
+
+        let made = try rules(AdBlockRules.custom([entry]))
+        #expect(made.count == 1)
+        #expect((made.first?["trigger"] as? [String: Any])?["if-domain"] as? [String] == ["m.a.test"])
+        #expect((made.first?["action"] as? [String: Any])?["selector"] as? String == "#top > div.ad-box")
+    }
+
+    @MainActor
+    @Test("눌러 지운 광고를 WebKit 이 받아들이고, 되돌리면 사라진다")
+    func hiddenRulesCompile() async throws {
+        let suite = "AdBlockRulesTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let blocker = AdBlocker(defaults: defaults)
+        let entry = try #require(await blocker.hide(host: "a.test", selector: "body > div.ad-box:nth-of-type(2)"))
+        #expect(blocker.ruleLists.count == 1)
+        await blocker.unblock(entry)
+        #expect(blocker.ruleLists.isEmpty)
+    }
+
     @MainActor
     @Test("직접 넣은 주소는 저장되고, 지우면 규칙도 사라진다")
     func customListIsStored() async throws {
@@ -352,6 +384,58 @@ struct WebReaderScriptTests {
             $0.fill(CGRect(x: 0, y: 0, width: width, height: height))
         }
         return image.jpegData(compressionQuality: 0.8)?.base64EncodedString() ?? ""
+    }
+
+    @Test("누른 광고와 그 상자만 숨기고, 되돌리면 다시 보인다")
+    func picksAndRestoresAd() async throws {
+        let world = WKContentWorld.world(name: WebReaderScript.messageName)
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        let loader = Loader()
+        webView.navigationDelegate = loader
+        let page = """
+        <meta name="viewport" content="width=device-width"><body style="margin:0">
+        <div id="comic" style="height:300px">comic</div>
+        <div class="ad-box" id="ad12345"><a href="https://ads.test/"><div id="inner" style="height:100px"></div></a></div>
+        <div style="height:100px" data-plain="1"></div>
+        """
+        await withCheckedContinuation { continuation in
+            loader.continuation = continuation
+            webView.loadHTMLString(page, baseURL: URL(string: "https://a.test/"))
+        }
+        func call(_ body: String) async throws -> Any? {
+            try await webView.callAsyncJavaScript(body, arguments: [:], in: nil, contentWorld: world)
+        }
+        /// 막이 뜰 때까지 기다렸다가 그 자리를 누른다.
+        func tap(y: Int) async throws -> [String: Any]? {
+            let picking = Task { @MainActor in
+                let value = try await webView.callAsyncJavaScript(
+                    AdPickerScript.pick, arguments: [:], in: nil, contentWorld: world
+                ) as? [String: Any]
+                return (value?["selector"] as? String, value?["isSpecific"] as? Bool)
+            }
+            let deadline = Date().addingTimeInterval(20)
+            while Date() < deadline, try await call("return !!window.__adPickCover") as? Bool != true {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            _ = try await call(
+                "window.__adPickCover.dispatchEvent(new MouseEvent('click', {clientX: 100, clientY: \(y), bubbles: true}))"
+            )
+            let result = try await picking.value
+            return ["selector": result.0 ?? "", "isSpecific": result.1 ?? false]
+        }
+        let isAdShown = "return document.querySelector('.ad-box').offsetHeight > 0"
+
+        let ad = try #require(try await tap(y: 350))
+        #expect((ad["selector"] as? String)?.contains("div.ad-box") == true)
+        #expect(ad["isSpecific"] as? Bool == true)
+        #expect(try await call(isAdShown) as? Bool == false)
+        #expect(try await call("return document.getElementById('comic').offsetHeight") as? Int == 300)
+        _ = try await call(AdPickerScript.undo)
+        #expect(try await call(isAdShown) as? Bool == true)
+
+        // 이름이 없는 상자는 숨기되, 다음에도 숨길 만큼 뚜렷하지 않다고 알린다.
+        let plain = try #require(try await tap(y: 450))
+        #expect(plain["isSpecific"] as? Bool == false)
     }
 
     @Test("큰 그림만 골라 바꾸고, 끄면 원본으로 돌아온다")

@@ -506,3 +506,10 @@
 "web.blockList.invalid" = "无法拦截该地址。请输入网站地址，例如 ads.example.com。";
 "web.blockList.footer" = "输入网站地址会拦截该网站及其下级地址；粘贴完整网址则只拦截该路径。向左滑动可删除。";
 "web.blockList.off" = "广告拦截已关闭，目前不会拦截这些地址。";
+"web.pick.start" = "点按移除广告";
+"web.pick.title" = "请点按要移除的广告";
+"web.pick.saved" = "已移除，下次也会隐藏。";
+"web.pick.once" = "仅本次隐藏，重新打开页面后可能再次出现。";
+"web.pick.undo" = "撤销";
+"web.pick.done" = "完成";
+"web.pick.entry" = "点按移除的广告";

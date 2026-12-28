@@ -51,6 +51,8 @@ enum AdBlockRules {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("||") { text.removeFirst(2) }
         if text.hasSuffix("^") { text.removeLast() }
+        // 숨김 규칙을 붙여 넣은 경우. `##` 뒤를 버리면 그 사이트 전체가 막힌다.
+        guard !text.contains("##") else { return nil }
         guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
         let hasScheme = text.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil
         guard let url = URL(string: hasScheme ? text : "https://" + text)?.standardized, WebAddress.isWeb(url),
@@ -69,7 +71,13 @@ enum AdBlockRules {
 
     /// 직접 넣은 주소의 규칙. 화면 전체 이동은 여기서 막지 않는다(빈 화면만 남으므로 앱이 물어본다).
     static func custom(_ addresses: [String]) -> String {
-        json(addresses.flatMap(customFilters).flatMap { filter -> [[String: Any]] in
+        let hides = addresses.compactMap(hidden).map { entry -> [String: Any] in
+            [
+                "trigger": ["url-filter": ".*", "if-domain": [entry.host]] as [String: Any],
+                "action": ["type": "css-display-none", "selector": entry.selector],
+            ]
+        }
+        let blocks = addresses.filter { hidden($0) == nil }.flatMap(customFilters).flatMap { filter -> [[String: Any]] in
             let action = ["type": "block"]
             return [
                 [
@@ -90,7 +98,20 @@ enum AdBlockRules {
                     "action": action,
                 ],
             ]
-        })
+        }
+        return json(blocks + hides)
+    }
+
+    /// 화면에서 눌러 지운 광고를 `호스트##선택자` 로. 직접 막은 주소와 같은 목록에 넣는다.
+    static func hiddenEntry(host: String, selector: String) -> String? {
+        guard !selector.isEmpty, selector.count <= 1000, let address = customAddress(from: host),
+              address == host.lowercased() else { return nil }
+        return address + "##" + selector
+    }
+
+    static func hidden(_ entry: String) -> (host: String, selector: String)? {
+        guard let mark = entry.range(of: "##") else { return nil }
+        return (String(entry[..<mark.lowerBound]), String(entry[mark.upperBound...]))
     }
 
     static func matches(_ url: URL, custom addresses: [String]) -> Bool {

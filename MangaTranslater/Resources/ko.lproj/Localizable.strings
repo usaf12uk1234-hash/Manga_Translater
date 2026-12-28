@@ -506,3 +506,10 @@
 "web.blockList.invalid" = "막을 수 없는 주소예요. ads.example.com 처럼 사이트 주소를 넣어 주세요.";
 "web.blockList.footer" = "사이트 주소를 넣으면 그 사이트와 하위 주소를 모두 막습니다. 전체 주소를 붙여 넣으면 그 경로만 막습니다. 왼쪽으로 밀면 지워집니다.";
 "web.blockList.off" = "광고 차단이 꺼져 있어 지금은 이 주소들을 막지 않습니다.";
+"web.pick.start" = "광고 눌러서 지우기";
+"web.pick.title" = "지울 광고를 누르세요";
+"web.pick.saved" = "지웠어요. 다음에 와도 숨겨집니다.";
+"web.pick.once" = "지금만 숨겼어요. 페이지를 다시 열면 또 보일 수 있어요.";
+"web.pick.undo" = "되돌리기";
+"web.pick.done" = "끝";
+"web.pick.entry" = "눌러서 지운 광고";

@@ -11,6 +11,10 @@ struct BlockedAddressList: View {
 
     let adBlocker: AdBlocker
     let blocksAds: Bool
+    /// 열어 둔 페이지가 있어 광고를 고를 수 있는지.
+    let canPick: Bool
+    /// 화면을 닫고 광고를 누르기 시작할 때.
+    let onPick: () -> Void
     /// 목록이 바뀐 채로 화면을 닫을 때.
     let onChanged: () -> Void
 
@@ -18,10 +22,20 @@ struct BlockedAddressList: View {
     @State private var input = ""
     @State private var isInvalid = false
     @State private var original: [String]?
+    @State private var wantsPick = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Button {
+                        wantsPick = true
+                        dismiss()
+                    } label: {
+                        Label(L("web.pick.start"), systemImage: "hand.tap")
+                    }
+                    .disabled(!blocksAds || !canPick)
+                }
                 Section {
                     HStack {
                         TextField(L("web.blockList.placeholder"), text: $input)
@@ -41,7 +55,14 @@ struct BlockedAddressList: View {
                 }
                 Section {
                     ForEach(adBlocker.customAddresses, id: \.self) { address in
-                        Text(address).textSelection(.enabled)
+                        if let hidden = AdBlockRules.hidden(address) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hidden.host)
+                                Text(L("web.pick.entry")).font(.caption).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text(address).textSelection(.enabled)
+                        }
                     }
                     .onDelete { offsets in
                         let removed = offsets.map { adBlocker.customAddresses[$0] }
@@ -60,6 +81,11 @@ struct BlockedAddressList: View {
         .onAppear { if original == nil { original = adBlocker.customAddresses } }
         .onDisappear {
             let before = original
+            // 새로고침하면 고르기가 끊기므로, 고르러 갈 때는 새로고침하지 않는다.
+            if wantsPick {
+                onPick()
+                return
+            }
             Task {
                 await adBlocker.waitForEdits()
                 if let before, before != adBlocker.customAddresses { onChanged() }

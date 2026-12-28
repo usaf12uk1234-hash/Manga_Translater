@@ -33,6 +33,10 @@ final class WebReaderModel: NSObject {
     private(set) var translatedCount = 0
     private(set) var blocked: BlockedNavigation?
     var message: String?
+    /// 지울 광고를 누르기를 기다리는 중인지.
+    private(set) var isPickingAds = false
+    /// 이번에 지운 광고. 저장하지 못해 지금만 숨긴 것은 nil.
+    private(set) var pickedAds: [String?] = []
 
     private(set) var translatesImages: Bool
     private(set) var blocksAds: Bool
@@ -56,6 +60,7 @@ final class WebReaderModel: NSObject {
     @ObservationIgnored private var workerID = 0
     /// 일하는 동안 새 그림이 생겼다는 알림이 왔는지.
     @ObservationIgnored private var hasNews = false
+    @ObservationIgnored private var pickingID = 0
     @ObservationIgnored private var isVisible = false
     @ObservationIgnored private var hasStarted = false
     /// 기록을 지우고 버리는 모델인지. 뒤늦게 깨어난 작업이 페이지를 다시 열지 못하게 한다.
@@ -173,6 +178,7 @@ final class WebReaderModel: NSObject {
 
     func disappear() {
         isVisible = false
+        stopPickingAds()
         stopWorker()
     }
 
@@ -253,6 +259,47 @@ final class WebReaderModel: NSObject {
         UserDefaults.standard.set(isOn, forKey: Key.blocksAds)
         applyAdBlocking()
         if webView.url != nil { webView.reload() }
+    }
+
+    // MARK: - 눌러서 지우기
+
+    func startPickingAds() {
+        guard blocksAds, !isRetired, !isPickingAds, webView.url != nil else { return }
+        isPickingAds = true
+        pickedAds = []
+        pickingID += 1
+        let id = pickingID
+        Task {
+            while pickingID == id {
+                let picked = await call(AdPickerScript.pick) as? [String: Any]
+                guard pickingID == id else { return }
+                // 그만두었거나 페이지가 바뀌었다.
+                guard let picked, let selector = picked["selector"] as? String else { break }
+                guard !selector.isEmpty else { continue }
+                var entry: String?
+                if picked["isSpecific"] as? Bool == true, let host = picked["host"] as? String {
+                    entry = await adBlocker.hide(host: host, selector: selector)
+                }
+                guard pickingID == id else { return }
+                pickedAds.append(entry)
+            }
+            isPickingAds = false
+        }
+    }
+
+    func stopPickingAds() {
+        guard isPickingAds else { return }
+        pickingID += 1
+        isPickingAds = false
+        Task { _ = await call(AdPickerScript.cancel) }
+    }
+
+    func undoPickedAd() {
+        guard let last = pickedAds.popLast() else { return }
+        Task {
+            _ = await call(AdPickerScript.undo)
+            if let last { await adBlocker.unblock(last) }
+        }
     }
 
     private func load(_ url: URL) {
@@ -550,6 +597,7 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
         blocked = nil
         translatedCount = 0
         failuresInRow = 0
+        stopPickingAds()
         stopWorker()
         if let url = webView.url, let address = WebAddress.storable(url) {
             UserDefaults.standard.set(address, forKey: Key.lastPage)
