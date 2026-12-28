@@ -56,6 +56,9 @@ struct WebReaderView: View {
             ZStack {
                 WebReaderContainer(webView: model.webView).id(ObjectIdentifier(model.webView))
                 if model.pageURL == nil, !model.isLoading { startPage }
+                if model.isPickingAds {
+                    AdPickingCover(scrollView: model.webView.scrollView) { model.pickAd(at: $0) }
+                }
             }
             toolbar(model)
         }
@@ -163,7 +166,7 @@ struct WebReaderView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("web.pick.title")).font(.caption.bold())
                 if let last = model.pickedAds.last {
-                    Text(last == nil ? L("web.pick.once") : L("web.pick.saved"))
+                    Text(last == .failed ? L("web.pick.once") : L("web.pick.saved"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -171,7 +174,7 @@ struct WebReaderView: View {
             Spacer()
             Button(L("web.pick.undo")) { model.undoPickedAd() }
                 .font(.caption)
-                .disabled(model.pickedAds.isEmpty)
+                .disabled(model.pickedAds.isEmpty || model.isHandlingPick)
             Button(L("web.pick.done")) { model.stopPickingAds() }.font(.caption.bold())
         }
         .padding(.horizontal)
@@ -251,6 +254,34 @@ struct WebReaderView: View {
         case .ready: return L("web.adblock.on")
         case .basicOnly: return L("web.adblock.basic")
         }
+    }
+}
+
+/// 지울 광고를 고르는 동안 웹 화면을 덮는 막. 광고가 눌려 다른 사이트로 넘어가지 않게 한다.
+private struct AdPickingCover: View {
+
+    let scrollView: UIScrollView
+    let onTap: (CGPoint) -> Void
+
+    /// 끌기 시작할 때의 위치. 막이 손가락을 받으므로 아래 화면을 대신 움직인다.
+    @State private var startOffset: CGFloat?
+
+    var body: some View {
+        Color.accentColor.opacity(0.12)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 1, coordinateSpace: .local) { point in onTap(point) }
+            .gesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { value in
+                        let start = startOffset ?? scrollView.contentOffset.y
+                        startOffset = start
+                        let inset = scrollView.adjustedContentInset
+                        let lowest = -inset.top
+                        let highest = max(lowest, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)
+                        scrollView.contentOffset.y = min(max(start - value.translation.height, lowest), highest)
+                    }
+                    .onEnded { _ in startOffset = nil }
+            )
     }
 }
 

@@ -35,8 +35,10 @@ final class WebReaderModel: NSObject {
     var message: String?
     /// 지울 광고를 누르기를 기다리는 중인지.
     private(set) var isPickingAds = false
-    /// 이번에 지운 광고. 저장하지 못해 지금만 숨긴 것은 nil.
-    private(set) var pickedAds: [String?] = []
+    /// 누른 광고를 처리하거나 되돌리는 중. 끝날 때까지 다음 누르기를 받지 않는다.
+    private(set) var isHandlingPick = false
+    /// 이번에 지운 광고. `failed` 는 저장하지 못해 지금만 숨긴 것이다.
+    private(set) var pickedAds: [AdBlocker.HideResult] = []
 
     private(set) var translatesImages: Bool
     private(set) var blocksAds: Bool
@@ -264,41 +266,48 @@ final class WebReaderModel: NSObject {
     // MARK: - 눌러서 지우기
 
     func startPickingAds() {
-        guard blocksAds, !isRetired, !isPickingAds, webView.url != nil else { return }
-        isPickingAds = true
-        pickedAds = []
+        guard blocksAds, !isRetired, webView.url != nil else { return }
         pickingID += 1
-        let id = pickingID
-        Task {
-            while pickingID == id {
-                let picked = await call(AdPickerScript.pick) as? [String: Any]
-                guard pickingID == id else { return }
-                // 그만두었거나 페이지가 바뀌었다.
-                guard let picked, let selector = picked["selector"] as? String else { break }
-                guard !selector.isEmpty else { continue }
-                var entry: String?
-                if picked["isSpecific"] as? Bool == true, let host = picked["host"] as? String {
-                    entry = await adBlocker.hide(host: host, selector: selector)
-                }
-                guard pickingID == id else { return }
-                pickedAds.append(entry)
-            }
-            isPickingAds = false
-        }
+        pickedAds = []
+        isHandlingPick = false
+        isPickingAds = true
     }
 
     func stopPickingAds() {
-        guard isPickingAds else { return }
         pickingID += 1
         isPickingAds = false
-        Task { _ = await call(AdPickerScript.cancel) }
+        isHandlingPick = false
+    }
+
+    /// - Parameter point: 웹 화면 왼쪽 위에서 잰 자리.
+    func pickAd(at point: CGPoint) {
+        guard isPickingAds, !isHandlingPick else { return }
+        isHandlingPick = true
+        let id = pickingID
+        Task {
+            var result: AdBlocker.HideResult?
+            let arguments: [String: Any] = ["x": Double(point.x), "y": Double(point.y)]
+            if let picked = await call(AdPickerScript.pick, arguments) as? [String: Any] {
+                result = .failed
+                if let host = picked["host"] as? String, let selector = picked["selector"] as? String {
+                    result = await adBlocker.hide(host: host, selector: selector)
+                }
+            }
+            // 그사이 끝냈거나 페이지가 바뀌었다.
+            guard pickingID == id else { return }
+            if let result { pickedAds.append(result) }
+            isHandlingPick = false
+        }
     }
 
     func undoPickedAd() {
-        guard let last = pickedAds.popLast() else { return }
+        guard isPickingAds, !isHandlingPick, let last = pickedAds.popLast() else { return }
+        isHandlingPick = true
+        let id = pickingID
         Task {
             _ = await call(AdPickerScript.undo)
-            if let last { await adBlocker.unblock(last) }
+            if case .added(let entry) = last { await adBlocker.unblock(entry) }
+            if pickingID == id { isHandlingPick = false }
         }
     }
 

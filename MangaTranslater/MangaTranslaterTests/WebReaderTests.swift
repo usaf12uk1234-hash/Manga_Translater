@@ -312,9 +312,14 @@ struct AdBlockRulesTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let blocker = AdBlocker(defaults: defaults)
-        let entry = try #require(await blocker.hide(host: "a.test", selector: "body > div.ad-box:nth-of-type(2)"))
+        let selector = "body > div.ad-box:nth-of-type(2)"
+        let first = await blocker.hide(host: "a.test", selector: selector)
+        #expect(first == .added("a.test##" + selector))
+        #expect(await blocker.hide(host: "a.test", selector: selector) == .alreadyHidden)
+        #expect(await blocker.hide(host: "a.test", selector: "") == .failed)
+        #expect(await blocker.hide(host: "a.test", selector: "a[href*=\"//ads.test\"], iframe[src*=\"//ads.test\"]") != .failed)
         #expect(blocker.ruleLists.count == 1)
-        await blocker.unblock(entry)
+        for entry in blocker.customAddresses { await blocker.unblock(entry) }
         #expect(blocker.ruleLists.isEmpty)
     }
 
@@ -395,47 +400,37 @@ struct WebReaderScriptTests {
         let page = """
         <meta name="viewport" content="width=device-width"><body style="margin:0">
         <div id="comic" style="height:300px">comic</div>
-        <div class="ad-box" id="ad12345"><a href="https://ads.test/"><div id="inner" style="height:100px"></div></a></div>
-        <div style="height:100px" data-plain="1"></div>
+        <div class="ad-box" id="ad12345"><a style="display:block" href="/go"><div style="height:100px"></div></a></div>
+        <div class="item" style="height:100px"><a style="display:block" href="https://ads.test/x"><div style="height:100px"></div></a></div>
+        <div class="item" style="height:100px"></div>
         """
         await withCheckedContinuation { continuation in
             loader.continuation = continuation
             webView.loadHTMLString(page, baseURL: URL(string: "https://a.test/"))
         }
-        func call(_ body: String) async throws -> Any? {
-            try await webView.callAsyncJavaScript(body, arguments: [:], in: nil, contentWorld: world)
+        func call(_ body: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
+            try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: world)
         }
-        /// 막이 뜰 때까지 기다렸다가 그 자리를 누른다.
-        func tap(y: Int) async throws -> [String: Any]? {
-            let picking = Task { @MainActor in
-                let value = try await webView.callAsyncJavaScript(
-                    AdPickerScript.pick, arguments: [:], in: nil, contentWorld: world
-                ) as? [String: Any]
-                return (value?["selector"] as? String, value?["isSpecific"] as? Bool)
-            }
-            let deadline = Date().addingTimeInterval(20)
-            while Date() < deadline, try await call("return !!window.__adPickCover") as? Bool != true {
-                try await Task.sleep(nanoseconds: 20_000_000)
-            }
-            _ = try await call(
-                "window.__adPickCover.dispatchEvent(new MouseEvent('click', {clientX: 100, clientY: \(y), bubbles: true}))"
-            )
-            let result = try await picking.value
-            return ["selector": result.0 ?? "", "isSpecific": result.1 ?? false]
+        func tap(_ y: Double) async throws -> String? {
+            (try await call(AdPickerScript.pick, ["x": 100.0, "y": y]) as? [String: Any])?["selector"] as? String
         }
-        let isAdShown = "return document.querySelector('.ad-box').offsetHeight > 0"
+        func height(_ selector: String) async throws -> Int? {
+            try await call("return document.querySelector('\(selector)').offsetHeight") as? Int
+        }
 
-        let ad = try #require(try await tap(y: 350))
-        #expect((ad["selector"] as? String)?.contains("div.ad-box") == true)
-        #expect(ad["isSpecific"] as? Bool == true)
-        #expect(try await call(isAdShown) as? Bool == false)
-        #expect(try await call("return document.getElementById('comic').offsetHeight") as? Int == 300)
+        // 이름에 광고라고 적힌 상자
+        #expect(try await tap(350) == "body > div.ad-box:nth-of-type(2)")
+        #expect(try await height(".ad-box") == 0)
+        #expect(try await height("#comic") == 300)
         _ = try await call(AdPickerScript.undo)
-        #expect(try await call(isAdShown) as? Bool == true)
-
-        // 이름이 없는 상자는 숨기되, 다음에도 숨길 만큼 뚜렷하지 않다고 알린다.
-        let plain = try #require(try await tap(y: 450))
-        #expect(plain["isSpecific"] as? Bool == false)
+        #expect(try await height(".ad-box") == 100)
+        // 흔한 이름이지만 다른 사이트로 가는 링크: 상자가 아니라 링크를 저장한다.
+        #expect(try await tap(450) == "a[href*=\"//ads.test\"]")
+        _ = try await call(AdPickerScript.undo)
+        // 광고인지 알 수 없는 상자와 만화는 숨기기만 하고 저장하지 않는다.
+        #expect(try await tap(550) == "")
+        #expect(try await tap(100) == "")
+        #expect(try await height("#comic") == 0)
     }
 
     @Test("큰 그림만 골라 바꾸고, 끄면 원본으로 돌아온다")

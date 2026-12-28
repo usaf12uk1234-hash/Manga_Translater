@@ -73,11 +73,19 @@ final class AdBlocker {
         return await edit { $0.contains(address) ? $0 : $0 + [address] }
     }
 
+    enum HideResult: Equatable {
+        case failed
+        case alreadyHidden
+        /// 새로 넣은 항목. 되돌릴 때 이것만 지운다.
+        case added(String)
+    }
+
     /// 화면에서 눌러 지운 광고를 다음에도 숨긴다.
-    func hide(host: String, selector: String) async -> String? {
-        guard let entry = AdBlockRules.hiddenEntry(host: host, selector: selector),
-              await edit({ $0.contains(entry) ? $0 : $0 + [entry] }) else { return nil }
-        return entry
+    func hide(host: String, selector: String) async -> HideResult {
+        guard let entry = AdBlockRules.hiddenEntry(host: host, selector: selector) else { return .failed }
+        await waitForEdits()
+        if customAddresses.contains(entry) { return .alreadyHidden }
+        return await edit { $0.contains(entry) ? $0 : $0 + [entry] } ? .added(entry) : .failed
     }
 
     func unblock(_ address: String) async {
