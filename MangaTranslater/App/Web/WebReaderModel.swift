@@ -1,0 +1,505 @@
+//
+//  WebReaderModel.swift
+//  MangaTranslater
+//
+//  추가(2026-12): 앱 안 웹 브라우저. 웹 만화 그림을 그 자리에서 번역한 그림으로 바꾼다.
+//
+//  한 번에 한 장만 처리한다(애플 번역은 동시 요청을 받지 않고, Vision 병렬 실행도 제한이 있다).
+//
+
+import Foundation
+import Observation
+import UIKit
+import WebKit
+import AppCore
+
+@MainActor
+@Observable
+final class WebReaderModel: NSObject {
+
+    /// 막은 이동. 사용자가 원하면 열 수 있다.
+    struct BlockedNavigation: Equatable {
+        let url: URL
+    }
+
+    // MARK: 화면 상태
+
+    private(set) var pageURL: URL?
+    private(set) var canGoBack = false
+    private(set) var canGoForward = false
+    private(set) var isLoading = false
+    private(set) var progress = 0.0
+    private(set) var isTranslating = false
+    private(set) var translatedCount = 0
+    private(set) var blocked: BlockedNavigation?
+    var message: String?
+
+    private(set) var translatesImages: Bool
+    private(set) var blocksAds: Bool
+
+    let webView: WKWebView
+    let adBlocker = AdBlocker()
+    var appleBridge: AppleTranslationBridge { pipeline.appleBridge }
+
+    // MARK: 내부
+
+    private enum Key {
+        static let translates = "webReader.translatesImages"
+        static let blocksAds = "webReader.blocksAds"
+        static let lastPage = "webReader.lastPage"
+    }
+
+    @ObservationIgnored private let pipeline: PageTranslationPipeline
+    @ObservationIgnored private let world = WKContentWorld.world(name: WebReaderScript.messageName)
+    @ObservationIgnored private var observations: [NSKeyValueObservation] = []
+    @ObservationIgnored private var worker: Task<Void, Never>?
+    @ObservationIgnored private var workerID = 0
+    /// 일하는 동안 새 그림이 생겼다는 알림이 왔는지.
+    @ObservationIgnored private var hasNews = false
+    @ObservationIgnored private var isVisible = false
+    @ObservationIgnored private var hasStarted = false
+    /// 허락한 이동이 아직 끝나지 않았는지(서버가 다른 주소로 넘기는 중일 수 있다).
+    @ObservationIgnored private var isFollowingRequest = false
+    /// 이어서 실패한 횟수. 설정 문제로 모든 그림에서 같은 실패를 되풀이하지 않게 한다.
+    @ObservationIgnored private var failuresInRow = 0
+    @ObservationIgnored private var appliedSettings = ""
+    /// "자동"일 때 사이트별로 가나를 보고 확인한 원문 언어.
+    @ObservationIgnored private var knownSource: [String: TranslationLanguage] = [:]
+    @ObservationIgnored private let cache = NSCache<NSString, NSData>()
+    @ObservationIgnored private let imageSession: URLSession
+
+    init(pipeline: PageTranslationPipeline) {
+        self.pipeline = pipeline
+        let defaults = UserDefaults.standard
+        // 유료 번역을 쓰는 사람이 모르는 사이 요금을 쓰지 않도록, 기기 안 번역일 때만 처음부터 켠다.
+        translatesImages = defaults.object(forKey: Key.translates) as? Bool
+            ?? (pipeline.settings.translationBackend == .appleOnDevice)
+        blocksAds = defaults.object(forKey: Key.blocksAds) as? Bool ?? true
+        cache.totalCostLimit = 80 * 1024 * 1024
+
+        let sessionConfiguration = URLSessionConfiguration.ephemeral
+        sessionConfiguration.timeoutIntervalForRequest = 30
+        imageSession = URLSession(configuration: sessionConfiguration)
+
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // 기본 WKWebView 표시에는 Safari 가 없어 일부 사이트가 지원하지 않는 브라우저로 본다.
+        configuration.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: WebReaderScript.source,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true,
+            in: world
+        ))
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+
+        configuration.userContentController.add(
+            WakeReceiver(model: self),
+            contentWorld: world,
+            name: WebReaderScript.messageName
+        )
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        observe(\.url)
+        observe(\.canGoBack)
+        observe(\.canGoForward)
+        observe(\.isLoading)
+        observe(\.estimatedProgress)
+        adBlocker.onChange = { [weak self] in self?.applyAdBlocking() }
+    }
+
+    private func observe<Value>(_ keyPath: KeyPath<WKWebView, Value>) {
+        observations.append(webView.observe(keyPath) { [weak self] _, _ in
+            Task { @MainActor in self?.syncState() }
+        })
+    }
+
+    private func syncState() {
+        pageURL = webView.url
+        canGoBack = webView.canGoBack
+        canGoForward = webView.canGoForward
+        isLoading = webView.isLoading
+        progress = webView.estimatedProgress
+    }
+
+    // MARK: - 화면에서 부르는 동작
+
+    func appear() async {
+        isVisible = true
+        if !hasStarted {
+            hasStarted = true
+            // 광고 차단이 준비되기 전에 첫 화면을 열면 그 화면의 광고는 막지 못한다.
+            await adBlocker.prepare()
+            if webView.url == nil,
+               let last = UserDefaults.standard.string(forKey: Key.lastPage), let url = URL(string: last) {
+                load(url)
+            }
+        }
+        if appliedSettings != settingsSignature, translatesImages {
+            await resetPage()
+        }
+        wake()
+    }
+
+    func disappear() {
+        isVisible = false
+        stopWorker()
+    }
+
+    func open(_ input: String) {
+        guard let url = WebAddress.url(from: input) else { return }
+        load(url)
+    }
+
+    func openBlocked() {
+        guard let url = blocked?.url else { return }
+        blocked = nil
+        if WebAddress.isWeb(url) { load(url) } else { UIApplication.shared.open(url) }
+    }
+
+    func dismissBlocked() { blocked = nil }
+    func goBack() { webView.goBack() }
+    func goForward() { webView.goForward() }
+
+    func reloadOrStop() {
+        if webView.isLoading { webView.stopLoading() } else { webView.reload() }
+    }
+
+    func setTranslatesImages(_ isOn: Bool) {
+        translatesImages = isOn
+        UserDefaults.standard.set(isOn, forKey: Key.translates)
+        failuresInRow = 0
+        stopWorker()
+        Task {
+            await resetPage()
+            wake()
+        }
+    }
+
+    func setBlocksAds(_ isOn: Bool) {
+        blocksAds = isOn
+        UserDefaults.standard.set(isOn, forKey: Key.blocksAds)
+        applyAdBlocking()
+        if webView.url != nil { webView.reload() }
+    }
+
+    private func load(_ url: URL) {
+        isFollowingRequest = true
+        webView.load(URLRequest(url: url))
+    }
+
+    private func applyAdBlocking() {
+        let controller = webView.configuration.userContentController
+        controller.removeAllContentRuleLists()
+        guard blocksAds else { return }
+        for list in adBlocker.ruleLists { controller.add(list) }
+    }
+
+    // MARK: - 그림 번역
+
+    private var settingsSignature: String {
+        let settings = pipeline.settings
+        return [
+            settings.sourceLanguage.rawValue, settings.targetLanguage.rawValue,
+            "\(settings.translationBackend)", "\(settings.fontScale)",
+            "\(settings.translationUsesSampledBackground)", "\(settings.translationShowsOriginalText)",
+        ].joined(separator: "|")
+    }
+
+    /// 새 그림이 있을 수 있을 때마다 부른다. 이미 일하는 중이면 끝난 뒤 한 번 더 본다.
+    fileprivate func wake() {
+        guard translatesImages, isVisible, webView.url != nil else { return }
+        guard worker == nil else {
+            hasNews = true
+            return
+        }
+        appliedSettings = settingsSignature
+        workerID += 1
+        let id = workerID
+        worker = Task { [weak self] in
+            await self?.work()
+            guard let self, self.workerID == id else { return }
+            self.worker = nil
+            self.isTranslating = false
+        }
+    }
+
+    private func stopWorker() {
+        workerID += 1
+        worker?.cancel()
+        worker = nil
+        // Task 취소만으로는 브리지에서 기다리는 요청이 풀리지 않는다.
+        pipeline.appleBridge.cancel()
+        isTranslating = false
+    }
+
+    private func work() async {
+        while !Task.isCancelled {
+            hasNews = false
+            guard let next = await call("return window.__mangaTranslator ? window.__mangaTranslator.next() : null")
+                    as? [String: Any],
+                  let id = next["id"] as? String, let address = next["url"] as? String else {
+                if hasNews { continue }
+                return
+            }
+            guard !Task.isCancelled else { return }
+            isTranslating = true
+            await handle(id: id, address: address)
+            if failuresInRow >= 3 {
+                failuresInRow = 0
+                translatesImages = false
+                return
+            }
+        }
+    }
+
+    private func handle(id: String, address: String) async {
+        let cacheKey = (appliedSettings + "|" + address) as NSString
+        var mark = "failed"
+        do {
+            let output: Data?
+            if let cached = cache.object(forKey: cacheKey) {
+                output = cached as Data
+            } else {
+                guard let image = await loadImage(id: id, address: address) else {
+                    // 보호된 그림일 수 있다. 다른 그림은 계속 진행한다.
+                    diag("웹 번역: 그림을 받지 못함")
+                    if !Task.isCancelled { await setMark(id, "failed") }
+                    return
+                }
+                output = try await translate(image)
+                // blob: 주소는 페이지마다 새로 생기므로 보관해도 다시 쓰이지 않는다.
+                if let output, address.hasPrefix("http") {
+                    cache.setObject(output as NSData, forKey: cacheKey, cost: output.count)
+                }
+            }
+            try Task.checkCancellation()
+            failuresInRow = 0
+            mark = "done"
+            if let output {
+                let shown = await call(
+                    "return await window.__mangaTranslator.show(id, data)",
+                    ["id": id, "data": output.base64EncodedString()]
+                ) as? Bool
+                if shown == true { translatedCount += 1 }
+            }
+        } catch {
+            // 끄기·화면 이동으로 멈춘 것은 실패가 아니다.
+            guard !Task.isCancelled else { return }
+            failuresInRow += 1
+            let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            // 그림마다 같은 알림을 띄우지 않는다.
+            if failuresInRow == 1 { message = reason }
+            diag("웹 번역: 실패 \(reason)")
+        }
+        guard !Task.isCancelled else { return }
+        await setMark(id, mark)
+    }
+
+    /// 번역한 그림(JPEG). 글자가 없으면 nil.
+    private func translate(_ image: UIImage) async throws -> Data? {
+        guard let source = Self.upright(image) else { throw TranslationError.imageUnavailable }
+        let site = WebAddress.site(of: webView.url) ?? ""
+        let ranges = await Task.detached(priority: .userInitiated) { LongImageSlicer.ranges(of: source) }.value
+        var changed: [(top: Int, image: UIImage)] = []
+        for range in ranges {
+            try Task.checkCancellation()
+            let piece: CGImage
+            if ranges.count == 1 {
+                piece = source
+            } else {
+                let area = CGRect(x: 0, y: range.lowerBound, width: source.width, height: range.count)
+                guard let cropped = source.cropping(to: area) else { throw TranslationError.imageUnavailable }
+                piece = cropped
+            }
+            let (lines, language) = try await pipeline.recognize(piece, previousSource: knownSource[site])
+            guard !lines.isEmpty else { continue }
+            if pipeline.settings.sourceLanguage == .auto, SourceLanguageGuess.containsKana(lines.map(\.text)) {
+                knownSource[site] = .japanese
+            }
+            // 이미 읽을 언어로 된 그림은 그대로 둔다.
+            if language == pipeline.settings.targetLanguage { continue }
+            try Task.checkCancellation()
+            let translated = try await pipeline.translate(lines, detectedSource: language)
+            changed.append((range.lowerBound, pipeline.render(UIImage(cgImage: piece), lines: translated)))
+        }
+        guard let first = changed.first else { return nil }
+        if ranges.count == 1 { return await Self.jpeg(first.image) }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: source.width, height: source.height)
+        let combined = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            UIImage(cgImage: source).draw(at: .zero)
+            for piece in changed { piece.image.draw(at: CGPoint(x: 0, y: piece.top)) }
+        }
+        return await Self.jpeg(combined)
+    }
+
+    private static func jpeg(_ image: UIImage) async -> Data? {
+        await Task.detached(priority: .userInitiated) { image.jpegData(compressionQuality: 0.9) }.value
+    }
+
+    /// 회전 정보가 있는 그림은 보이는 방향대로 다시 그린다. 메모리를 지키려 아주 큰 그림은 다루지 않는다.
+    private static func upright(_ image: UIImage) -> CGImage? {
+        guard let cgImage = image.cgImage, cgImage.width * cgImage.height <= 30_000_000 else { return nil }
+        guard image.imageOrientation != .up else { return cgImage }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+            image.draw(at: .zero)
+        }.cgImage
+    }
+
+    // MARK: - 그림 받기
+
+    private func loadImage(id: String, address: String) async -> UIImage? {
+        if let url = URL(string: address), WebAddress.isWeb(url), let image = await download(url) { return image }
+        guard let text = await call("return await window.__mangaTranslator.read(id)", ["id": id]) as? String,
+              let data = Data(base64Encoded: text) else { return nil }
+        return UIImage(data: data)
+    }
+
+    /// 페이지가 받을 때와 같은 쿠키·Referer·브라우저 표시로 받는다. 쿠키는 그림 주소에 맞는 것만 붙는다.
+    private func download(_ url: URL) async -> UIImage? {
+        for cookie in await webView.configuration.websiteDataStore.httpCookieStore.allCookies() {
+            imageSession.configuration.httpCookieStorage?.setCookie(cookie)
+        }
+        var request = URLRequest(url: url)
+        request.setValue("image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", forHTTPHeaderField: "Accept")
+        if let referer = WebAddress.referer(page: webView.url, target: url) {
+            request.setValue(referer, forHTTPHeaderField: "Referer")
+        }
+        if let agent = await call("return navigator.userAgent") as? String {
+            request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        }
+        guard let (data, response) = try? await imageSession.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
+              data.count <= 40 * 1024 * 1024 else { return nil }
+        return UIImage(data: data)
+    }
+
+    // MARK: - 페이지 스크립트
+
+    private func call(_ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
+        try? await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: world)
+    }
+
+    private func setMark(_ id: String, _ state: String) async {
+        _ = await call("window.__mangaTranslator.mark(id, state)", ["id": id, "state": state])
+    }
+
+    private func resetPage() async {
+        _ = await call("if (window.__mangaTranslator) window.__mangaTranslator.reset()")
+    }
+
+    /// 웹 화면이 알림 받는 객체를 강하게 붙잡으므로, 모델을 직접 넘기면 서로 놓지 못한다.
+    private final class WakeReceiver: NSObject, WKScriptMessageHandler {
+        weak var model: WebReaderModel?
+
+        init(model: WebReaderModel) { self.model = model }
+
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage
+        ) {
+            model?.wake()
+        }
+    }
+}
+
+// MARK: - 이동과 새 창
+
+extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction
+    ) async -> WKNavigationActionPolicy {
+        // 새 창(targetFrame 없음)은 createWebViewWith 에서 판단한다.
+        guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url else {
+            return .allow
+        }
+        let decision = WebNavigationRule.page(
+            from: webView.url,
+            to: url,
+            isScripted: navigationAction.navigationType == .other,
+            isFollowingRequest: isFollowingRequest,
+            blocksAds: blocksAds
+        )
+        switch decision {
+        case .allow:
+            // 같은 페이지 안의 이동(#)은 끝났다는 알림이 오지 않으므로 표시하지 않는다.
+            if !WebNavigationRule.staysOnPage(from: webView.url, to: url) { isFollowingRequest = true }
+            return .allow
+        case .ask:
+            blocked = BlockedNavigation(url: url)
+            return .cancel
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        guard let url = navigationAction.request.url, url.scheme?.lowercased() != "about", !url.absoluteString.isEmpty else {
+            return nil
+        }
+        switch WebNavigationRule.newWindow(from: webView.url, to: url, blocksAds: blocksAds) {
+        case .allow: load(url)
+        case .ask: blocked = BlockedNavigation(url: url)
+        }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        isFollowingRequest = false
+        blocked = nil
+        translatedCount = 0
+        failuresInRow = 0
+        stopWorker()
+        if let url = webView.url, WebAddress.isWeb(url) {
+            UserDefaults.standard.set(url.absoluteString, forKey: Key.lastPage)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isFollowingRequest = false
+        // 뒤로 가기로 되살아난 페이지에는 예전 번역이 남아 있을 수 있다.
+        if !translatesImages { Task { await resetPage() } }
+        wake()
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        report(error)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: Error
+    ) {
+        report(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // 메모리가 모자라 페이지가 꺼진 경우. 그대로 두면 빈 화면이 남는다.
+        stopWorker()
+        webView.reload()
+    }
+
+    private func report(_ error: Error) {
+        isFollowingRequest = false
+        let error = error as NSError
+        if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
+        // 102: 이동을 막았거나 규칙이 막은 경우, 104: 콘텐츠 차단 규칙이 막은 경우.
+        if error.domain == "WebKitErrorDomain", [102, 104].contains(error.code) { return }
+        message = error.localizedDescription
+    }
+}

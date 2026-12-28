@@ -1,0 +1,234 @@
+//
+//  WebReaderTests.swift
+//  MangaTranslaterTests
+//
+//  추가(2026-12): 웹 브라우저의 주소·이동 판단, 광고 차단 규칙, 페이지 스크립트.
+//
+
+import Foundation
+import Testing
+import UIKit
+import WebKit
+@testable import MangaTranslater
+
+@Suite("웹 브라우저 규칙")
+struct WebReaderRulesTests {
+
+    @Test("주소창 글을 주소 또는 검색으로 바꾼다", arguments: [
+        ("https://a.example/1?x=2", "https://a.example/1?x=2"),
+        ("  example.com/ch/3 ", "https://example.com/ch/3"),
+        ("example.com:8080/a", "https://example.com:8080/a"),
+    ])
+    func addresses(input: String, expected: String) {
+        #expect(WebAddress.url(from: input)?.absoluteString == expected)
+    }
+
+    @Test("주소가 아닌 글과 위험한 주소는 검색으로 보낸다", arguments: ["원피스 1화", "manga", "javascript:alert(1)", "file:///etc/hosts"])
+    func searches(input: String) {
+        #expect(WebAddress.url(from: input)?.host == "www.google.com")
+    }
+
+    @Test("사이트 이름은 하위 도메인을 떼고 비교한다")
+    func sites() {
+        #expect(WebAddress.site(of: URL(string: "https://img.a.example.com/x")) == "example.com")
+        #expect(WebAddress.site(of: URL(string: "https://m.example.co.kr")) == "example.co.kr")
+        #expect(WebAddress.site(of: URL(string: "http://192.168.0.10/x")) == "192.168.0.10")
+    }
+
+    @Test("다른 사이트의 그림을 받을 때 보던 페이지의 전체 주소를 넘기지 않는다")
+    func referers() throws {
+        let page = try #require(URL(string: "https://a.example/read/1?token=secret#p"))
+        let other = try #require(URL(string: "https://cdn.example.net/1.jpg"))
+        let same = try #require(URL(string: "https://a.example/1.jpg"))
+        let plain = try #require(URL(string: "http://a.example/1.jpg"))
+        #expect(WebAddress.referer(page: page, target: other) == "https://a.example/")
+        #expect(WebAddress.referer(page: page, target: same) == "https://a.example/read/1?token=secret")
+        #expect(WebAddress.referer(page: page, target: plain) == nil)
+    }
+
+    @Test("페이지가 스스로 다른 사이트로 넘기는 것만 막는다")
+    func pageMoves() throws {
+        let here = URL(string: "https://manga.example.com/1")
+        let ad = try #require(URL(string: "https://ad.example.net/"))
+        let next = try #require(URL(string: "https://www.example.com/2"))
+        let store = try #require(URL(string: "itms-apps://apps.apple.com/app/id1"))
+        func decide(_ url: URL, scripted: Bool = true, following: Bool = false, blocks: Bool = true) -> WebNavigationRule.Decision {
+            WebNavigationRule.page(from: here, to: url, isScripted: scripted, isFollowingRequest: following, blocksAds: blocks)
+        }
+        #expect(decide(ad) == .ask)
+        #expect(decide(next) == .allow)
+        #expect(decide(ad, scripted: false) == .allow)
+        #expect(decide(ad, following: true) == .allow)
+        #expect(decide(ad, blocks: false) == .allow)
+        #expect(decide(store, scripted: false, blocks: false) == .ask)
+        #expect(WebNavigationRule.newWindow(from: here, to: ad, blocksAds: true) == .ask)
+        #expect(WebNavigationRule.newWindow(from: here, to: next, blocksAds: true) == .allow)
+    }
+
+    @Test("긴 그림은 여백에서 나누고 빠지거나 겹치는 줄이 없다")
+    func slicing() {
+        var spread = [Int](repeating: 200, count: 1000)
+        for row in 170..<180 { spread[row] = 0 }
+        let ranges = LongImageSlicer.ranges(rowSpread: spread, width: 100)
+        #expect((170..<180).contains(ranges[0].upperBound))
+        #expect(ranges.first?.lowerBound == 0)
+        #expect(ranges.last?.upperBound == 1000)
+        #expect(zip(ranges, ranges.dropFirst()).allSatisfy { $0.upperBound == $1.lowerBound })
+        #expect(ranges.allSatisfy { Double($0.count) <= 100 * LongImageSlicer.maximumRatio })
+        #expect(LongImageSlicer.ranges(rowSpread: [Int](repeating: 0, count: 150), width: 100) == [0..<150])
+    }
+}
+
+@Suite("광고 차단 규칙")
+struct AdBlockRulesTests {
+
+    static let sample = """
+    [Adblock Plus 2.0]
+    ! 설명
+    ||ads.example.com^
+    ||track.example.net^$third-party,script
+    ||pop.example.org^$popup
+    ||pop2.example.org^$popup,third-party
+    ||frame.example.org^$subdocument
+    ||cdn.example.org/ads/*/banner.$image,domain=a.example|b.example
+    ||odd.example.org^$removeparam=x
+    ||한글.example^
+    @@||ads.example.com/player.js$script
+    /generic-ad.
+    ##.ad-box
+    ##.kept
+    #@#.kept
+    site.example#@#.ad-box
+    a.example,b.example##div[id^="ad_"]
+    google.*##.never-global
+    ##.x:has-text(광고)
+    a.example#?#.y:-abp-has(.z)
+    a.example##+js(abort)
+    """
+
+    private func rules(_ json: String) throws -> [[String: Any]] {
+        try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
+    }
+
+    @Test("옮길 수 있는 규칙만 옮긴다")
+    func converts() throws {
+        let converted = AdBlockRules.convert(Self.sample)
+        #expect(converted.networkCount == 4)
+        #expect(converted.cosmeticCount == 2)
+
+        let network = try rules(try #require(converted.network.first))
+        #expect(network.count == 5)
+        // 예외는 앞의 규칙만 되돌리므로 맨 뒤에 있어야 한다.
+        #expect((network.last?["action"] as? [String: Any])?["type"] as? String == "ignore-previous-rules")
+
+        let hides = try rules(try #require(converted.cosmetic.first))
+        let general = try #require(hides.first?["trigger"] as? [String: Any])
+        #expect(general["unless-domain"] as? [String] == ["*site.example"])
+        let limited = try #require(hides.last?["trigger"] as? [String: Any])
+        #expect(limited["if-domain"] as? [String] == ["*a.example", "*b.example"])
+    }
+
+    @Test("주소 규칙은 그 도메인과 하위 도메인에만 맞는다")
+    func filterMatches() throws {
+        let filter = try #require(AdBlockRules.urlFilter("ads.example.com^"))
+        func matches(_ address: String) -> Bool {
+            address.range(of: filter, options: .regularExpression) != nil
+        }
+        #expect(matches("https://ads.example.com/x.js"))
+        #expect(matches("https://cdn.ads.example.com:8443/x.js"))
+        #expect(!matches("https://myads.example.com/x.js"))
+        #expect(!matches("https://ads.example.com.evil.test/x.js"))
+        #expect(!matches("https://manga.test/?from=ads.example.com/"))
+    }
+
+    @MainActor
+    @Test("WebKit 이 변환한 규칙을 받아들인다")
+    func compiles() async throws {
+        let converted = AdBlockRules.convert(Self.sample)
+        for (index, json) in ([AdBlockRules.builtIn()] + converted.network + converted.cosmetic).enumerated() {
+            let list = await AdBlocker.compile(json, identifier: "test-\(index)")
+            #expect(list != nil)
+        }
+    }
+
+    /// 실제 공개 목록을 받아 확인한다. 바깥 서버에 기대므로 따로 켤 때만 돈다.
+    @MainActor
+    @Test("실제 목록이 모두 규칙으로 만들어진다", .enabled(if: ProcessInfo.processInfo.environment["AD_LISTS_LIVE"] == "1"))
+    func liveLists() async throws {
+        for source in AdBlocker.sources {
+            let converted = try #require(await AdBlocker.download(source))
+            var broken = 0
+            let started = Date()
+            for (index, json) in (converted.network + converted.cosmetic).enumerated() {
+                if await AdBlocker.compile(json, identifier: "live-\(source.id)-\(index)") == nil { broken += 1 }
+            }
+            print("AD_LISTS \(source.id) network=\(converted.networkCount) cosmetic=\(converted.cosmeticCount) broken=\(broken) seconds=\(Date().timeIntervalSince(started))")
+            #expect(broken == 0)
+        }
+    }
+}
+
+@MainActor
+@Suite("웹 페이지 스크립트", .serialized)
+struct WebReaderScriptTests {
+
+    private final class Loader: NSObject, WKNavigationDelegate {
+        var continuation: CheckedContinuation<Void, Never>?
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    private static func picture(_ color: UIColor, width: CGFloat = 600, height: CGFloat = 800) -> String {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image {
+            color.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return image.jpegData(compressionQuality: 0.8)?.base64EncodedString() ?? ""
+    }
+
+    @Test("큰 그림만 골라 바꾸고, 끄면 원본으로 돌아온다")
+    func replacesAndRestores() async throws {
+        let world = WKContentWorld.world(name: WebReaderScript.messageName)
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: WebReaderScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world
+        ))
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: configuration)
+        let loader = Loader()
+        webView.navigationDelegate = loader
+        let page = """
+        <meta name="viewport" content="width=device-width"><body style="margin:0">
+        <img id="icon" src="data:image/jpeg;base64,\(Self.picture(.green, width: 100, height: 100))">
+        <img id="page" style="width:100%" src="data:image/jpeg;base64,\(Self.picture(.red))">
+        """
+        await withCheckedContinuation { continuation in
+            loader.continuation = continuation
+            webView.loadHTMLString(page, baseURL: nil)
+        }
+        func call(_ body: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
+            try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: world)
+        }
+        let source = "return document.getElementById('page').src"
+        let original = try await call(source) as? String
+
+        let next = try #require(try await call("return window.__mangaTranslator.next()") as? [String: Any])
+        let id = try #require(next["id"] as? String)
+        #expect(next["url"] as? String == original)
+        #expect(((try await call("return await window.__mangaTranslator.read(id)", ["id": id])) as? String)?.isEmpty == false)
+
+        let shown = try await call(
+            "return await window.__mangaTranslator.show(id, data)", ["id": id, "data": Self.picture(.blue)]
+        ) as? Bool
+        #expect(shown == true)
+        #expect(try await call(source) as? String != original)
+        // 이미 바꾼 그림과 작은 그림은 다시 고르지 않는다.
+        #expect(try await call("return window.__mangaTranslator.next()") as? [String: Any] == nil)
+
+        _ = try await call("window.__mangaTranslator.reset()")
+        #expect(try await call(source) as? String == original)
+    }
+}

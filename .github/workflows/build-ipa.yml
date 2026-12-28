@@ -254,6 +254,25 @@ jobs:
           # 守卫：一条都没跑（选择器写坏 / 构建失败被吞掉）必须红
           grep -qE "Test run with [0-9]{3,} tests" /tmp/unit-tests.log
 
+      # 추가(2026-12): 공개 광고 차단 목록을 실제로 받아 WebKit 규칙으로 만들어 본다.
+      # 바깥 서버 사정으로 실패할 수 있으므로 전체 결과에는 영향을 주지 않는다.
+      - name: Check live ad-block lists
+        if: always() && steps.sim.outputs.udid != ''
+        continue-on-error: true
+        env:
+          TEST_RUNNER_AD_LISTS_LIVE: "1"
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project "MangaTranslater.xcodeproj" \
+            -scheme "MangaTranslater" \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -only-testing:MangaTranslaterTests/AdBlockRulesTests \
+            2>&1 | tee /tmp/adblock-tests.log | grep -E "AD_LISTS|✘|error:|Test run with"
+
       # 수정(2026-12): 느린 러너에서는 병렬 실행 중 시간 검사 테스트가 실패할 수 있다.
       # 해당 묶음만 따로 돌려 실제 오류인지 구분한다. 전체 결과는 그대로 실패로 남는다.
       - name: Rerun timing-sensitive suites alone

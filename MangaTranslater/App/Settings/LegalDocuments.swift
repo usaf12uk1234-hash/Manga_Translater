@@ -136,6 +136,9 @@ enum LegalText {
     requests from the App — exactly as if you opened them in a browser. Those requests
     carry your IP address and request content. **What their operators see and do with it
     is up to them and outside our control.**
+    The same applies to pages you open in the Web tab. When you use that tab, the App also
+    downloads public filter lists from easylist.to, cdn.jsdelivr.net and filters.adtidy.org;
+    the pages you visit are not sent to them.
 
     **2. Text sent for translation.** Once you turn on page translation:
 
@@ -272,6 +275,8 @@ enum LegalText {
     你自己的 Komga / Kavita 服务器，都会收到本 App 发出的请求——
     就像你自己用浏览器访问它们一样。这些请求包含你的 IP 地址与请求内容，
     **它们的运营者能看到什么、怎么处理，由他们决定，不由我们控制**。
+    你在「网页」标签页中打开的网站也是如此。使用该标签页时，本 App 还会从 easylist.to、
+    cdn.jsdelivr.net 与 filters.adtidy.org 下载公开的广告过滤列表；你访问的网页不会发送给它们。
 
     **二、翻译时发送的文字。** 你开启页内翻译后：
 

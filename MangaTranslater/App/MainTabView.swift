@@ -2,7 +2,8 @@
 //  MainTabView.swift
 //  MangaTranslater
 //
-//  主信息架构：书架 / 浏览 / 下载 / 设置。
+//  主信息架构：书架 / 浏览 / 网页 / 下载 / 设置。
+//  수정(2026-12, 원본 aca5576 대비): 웹 브라우저 탭 추가.
 //
 
 import SwiftUI
@@ -21,6 +22,11 @@ struct MainTabView: View {
             BrowseView()
                 .tabItem {
                     Label(L("tab.browse"), systemImage: "square.grid.2x2")
+                }
+
+            WebReaderView()
+                .tabItem {
+                    Label(L("tab.web"), systemImage: "globe")
                 }
 
             DownloadsView()

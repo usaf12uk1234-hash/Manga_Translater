@@ -49,6 +49,9 @@ the sites their scripts request, and your own Komga / Kavita server all receive
 requests from the App — exactly as if you opened them in a browser. Those requests
 carry your IP address and request content. **What their operators see and do with it
 is up to them and outside our control.**
+The same applies to pages you open in the Web tab. When you use that tab, the App also
+downloads public filter lists from easylist.to, cdn.jsdelivr.net and filters.adtidy.org;
+the pages you visit are not sent to them.
 
 **2. Text sent for translation.** Once you turn on page translation:
 

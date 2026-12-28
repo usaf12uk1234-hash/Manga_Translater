@@ -1,0 +1,91 @@
+//
+//  PageTranslationPipeline.swift
+//  MangaTranslater
+//
+//  추가(2026-12): 그림 한 장을 번역하는 과정. 책 화면(TranslationController)과
+//  웹 브라우저(WebReaderModel)가 같은 과정을 쓰도록 TranslationController 에서 떼어냈다.
+//
+
+import Foundation
+import CoreGraphics
+import UIKit
+
+@MainActor
+struct PageTranslationPipeline {
+
+    let settings: AppSettings
+    let resolver: TranslationController.Resolver
+    let appleBridge: AppleTranslationBridge
+    let makeRecognizer: TranslationController.RecognizerFactory
+    /// 말풍선을 만화 전용 모델로 다시 읽는다. nil 이면 Vision 글자를 그대로 쓴다.
+    let bubbleReader: BubbleTextReading?
+
+    /// 글자 위치와 내용. Vision 은 CPU 를 오래 쓰므로 주 스레드 밖에서 돌린다.
+    func recognize(
+        _ cgImage: CGImage,
+        previousSource: TranslationLanguage?
+    ) async throws -> (lines: [MangaTextLine], source: TranslationLanguage) {
+        let sourceLanguage = settings.sourceLanguage
+        let recognizer = makeRecognizer(sourceLanguage, settings.usesLineDropFallback)
+        let bubbleReader = self.bubbleReader
+        let result: ([MangaTextLine], TranslationLanguage) = try await Task.detached(priority: .userInitiated) {
+            let recognized = try await recognizer.recognizeLines(in: cgImage)
+            let bubbles = TextLineGrouper.group(
+                recognized,
+                pageSize: CGSize(width: cgImage.width, height: cgImage.height)
+            )
+            let detected = sourceLanguage == .auto
+                ? SourceLanguageGuess.resolve(bubbles.map(\.text), previous: previousSource)
+                : sourceLanguage
+            return (bubbleReader?.reread(bubbles, in: cgImage, source: detected) ?? bubbles, detected)
+        }.value
+        return (lines: result.0, source: result.1)
+    }
+
+    func translate(_ lines: [MangaTextLine], detectedSource: TranslationLanguage) async throws -> [MangaTranslatedLine] {
+        let translations = try await translate(lines.map(\.text), detectedSource: detectedSource)
+        guard translations.count == lines.count else {
+            throw TranslationError.countMismatch(expected: lines.count, got: translations.count)
+        }
+        return zip(lines, translations).map { line, text in
+            MangaTranslatedLine(
+                source: line.text,
+                translated: text,
+                boundingBox: line.boundingBox,
+                isVertical: line.isVertical,
+                sourceBoxes: line.sourceBoxes
+            )
+        }
+    }
+
+    func render(_ original: PlatformImage, lines: [MangaTranslatedLine]) -> PlatformImage {
+        let options = MangaTypesetter.Options(
+            useSampledBackground: settings.translationUsesSampledBackground,
+            showOriginalText: settings.translationShowsOriginalText,
+            fontScale: CGFloat(settings.fontScale),
+            // 한국어·영어는 세로로 쓰면 읽기 어렵다. 중국어·일본어는 원래 방식을 유지한다.
+            prefersHorizontal: settings.targetLanguage == .korean || settings.targetLanguage == .english
+        )
+        return MangaTypesetter.render(original: original, lines: lines, options: options)
+    }
+
+    private func translate(_ texts: [String], detectedSource: TranslationLanguage) async throws -> [String] {
+        switch settings.translationBackend {
+        case .appleOnDevice:
+            return try await appleBridge.translate(
+                texts,
+                source: detectedSource,
+                target: settings.targetLanguage
+            )
+        case .bringYourOwnKey, .cloudService:
+            guard let translator = resolver(settings.translationBackend) else {
+                throw TranslationError.notSignedIn
+            }
+            return try await translator.translate(
+                texts,
+                source: settings.sourceLanguage,
+                target: settings.targetLanguage
+            )
+        }
+    }
+}

@@ -70,10 +70,7 @@ final class TranslationController {
 
     @ObservationIgnored private let store: TranslationStore
     @ObservationIgnored private let settings: AppSettings
-    @ObservationIgnored private let resolver: Resolver
-    @ObservationIgnored private let makeRecognizer: RecognizerFactory
-    /// 말풍선을 만화 전용 모델로 다시 읽는다. nil 이면 Vision 글자를 그대로 쓴다.
-    @ObservationIgnored private let bubbleReader: BubbleTextReading?
+    @ObservationIgnored private let pipeline: PageTranslationPipeline
 
     // MARK: 内部状态
 
@@ -112,13 +109,18 @@ final class TranslationController {
     ) {
         self.store = store
         self.settings = settings
-        self.resolver = resolver
-        self.appleBridge = appleBridge ?? AppleTranslationBridge()
+        let bridge = appleBridge ?? AppleTranslationBridge()
+        self.appleBridge = bridge
         // 默认值刻意写成 `nil` + init 体内兜底（而不是直接给默认实参）：
         // 默认实参在调用方求值，而 `defaultRecognizer` 是主 actor 隔离的静态成员，
         // 写成默认实参会被并发检查拒绝。
-        self.makeRecognizer = makeRecognizer ?? Self.defaultRecognizer
-        self.bubbleReader = bubbleReader
+        self.pipeline = PageTranslationPipeline(
+            settings: settings,
+            resolver: resolver,
+            appleBridge: bridge,
+            makeRecognizer: makeRecognizer ?? Self.defaultRecognizer,
+            bubbleReader: bubbleReader
+        )
     }
 
     /// 生产环境的识别器：原图直接识别，语言与漏行兜底取自设置。
@@ -334,22 +336,11 @@ final class TranslationController {
             }
             try Task.checkCancellation()
 
-            // OCR 放到后台线程：Vision 是 CPU 密集的，占住主线程会让翻页卡顿
             let sourceLanguage = settings.sourceLanguage
-            let recognizer = makeRecognizer(sourceLanguage, settings.usesLineDropFallback)
-            let bubbleReader = self.bubbleReader
-            let previousSource = knownSource[job.manga.id]
-            let (lines, detectedSource): ([MangaTextLine], TranslationLanguage) = try await Task.detached(priority: .userInitiated) {
-                let recognized = try await recognizer.recognizeLines(in: cgImage)
-                let bubbles = TextLineGrouper.group(
-                    recognized,
-                    pageSize: CGSize(width: cgImage.width, height: cgImage.height)
-                )
-                let detected = sourceLanguage == .auto
-                    ? SourceLanguageGuess.resolve(bubbles.map(\.text), previous: previousSource)
-                    : sourceLanguage
-                return (bubbleReader?.reread(bubbles, in: cgImage, source: detected) ?? bubbles, detected)
-            }.value
+            let (lines, detectedSource) = try await pipeline.recognize(
+                cgImage,
+                previousSource: knownSource[job.manga.id]
+            )
             try Task.checkCancellation()
             guard !lines.isEmpty else {
                 textlessPages.insert(key)
@@ -366,31 +357,12 @@ final class TranslationController {
             let recognizedAt = Date()
             stage = .translating
 
-            let translations = try await translate(lines.map(\.text), detectedSource: detectedSource)
-            guard translations.count == lines.count else {
-                throw TranslationError.countMismatch(expected: lines.count, got: translations.count)
-            }
+            let translatedLines = try await pipeline.translate(lines, detectedSource: detectedSource)
             try Task.checkCancellation()
             let translatedAt = Date()
             stage = .rendering
 
-            let translatedLines = zip(lines, translations).map { line, text in
-                MangaTranslatedLine(
-                    source: line.text,
-                    translated: text,
-                    boundingBox: line.boundingBox,
-                    isVertical: line.isVertical,
-                    sourceBoxes: line.sourceBoxes
-                )
-            }
-            let options = MangaTypesetter.Options(
-                useSampledBackground: settings.translationUsesSampledBackground,
-                showOriginalText: settings.translationShowsOriginalText,
-                fontScale: CGFloat(settings.fontScale),
-                // 한국어·영어는 세로로 쓰면 읽기 어렵다. 중국어·일본어는 원래 방식을 유지한다.
-                prefersHorizontal: settings.targetLanguage == .korean || settings.targetLanguage == .english
-            )
-            let rendered = MangaTypesetter.render(original: job.image, lines: translatedLines, options: options)
+            let rendered = pipeline.render(job.image, lines: translatedLines)
 
             try Task.checkCancellation()
             // 처리하는 사이 언어·엔진을 바꿨으면 어느 설정의 결과인지 알 수 없으므로 저장하지 않는다.
@@ -412,26 +384,6 @@ final class TranslationController {
             // 用户关闭或翻页丢弃，静默
         } catch {
             handleFailure(error, key: key)
-        }
-    }
-
-    private func translate(_ texts: [String], detectedSource: TranslationLanguage) async throws -> [String] {
-        switch settings.translationBackend {
-        case .appleOnDevice:
-            return try await appleBridge.translate(
-                texts,
-                source: detectedSource,
-                target: settings.targetLanguage
-            )
-        case .bringYourOwnKey, .cloudService:
-            guard let translator = resolver(settings.translationBackend) else {
-                throw TranslationError.notSignedIn
-            }
-            return try await translator.translate(
-                texts,
-                source: settings.sourceLanguage,
-                target: settings.targetLanguage
-            )
         }
     }
 

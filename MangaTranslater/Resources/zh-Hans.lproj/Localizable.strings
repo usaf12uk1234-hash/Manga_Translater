@@ -471,3 +471,27 @@
 "reader.jump.title" = "目录";
 "settings.reader.footer" = "这些设置同时作用于本地文件与在线来源，改完立即生效。";
 "settings.section.backup" = "备份与恢复";
+
+/* 웹 브라우저 (2026-12 추가) */
+"tab.web" = "网页";
+"web.address" = "网址或搜索";
+"web.clear" = "清除";
+"web.reload" = "重新加载";
+"web.stop" = "停止";
+"web.back" = "后退";
+"web.forward" = "前进";
+"web.dismiss" = "关闭";
+"web.blocked" = "已阻止跳转到其他网站";
+"web.openAnyway" = "打开";
+"web.start.title" = "翻译阅读网页漫画";
+"web.start.message" = "在上方粘贴网页地址。漫画图片会从当前可见处开始就地翻译。";
+"web.translate" = "翻译图片";
+"web.translate.off" = "翻译已关";
+"web.translate.on" = "翻译已开";
+"web.translate.working" = "翻译中…";
+"web.translate.count" = "已译 %d 张";
+"web.adblock" = "拦截广告";
+"web.adblock.off" = "拦截已关";
+"web.adblock.on" = "拦截已开";
+"web.adblock.preparing" = "准备中";
+"web.adblock.basic" = "仅基础拦截";

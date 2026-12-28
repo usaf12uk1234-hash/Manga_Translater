@@ -471,3 +471,27 @@
 "reader.jump.title" = "Contents";
 "settings.reader.footer" = "These settings apply to local files and online sources alike, and take effect immediately.";
 "settings.section.backup" = "Backup & restore";
+
+/* 웹 브라우저 (2026-12 추가) */
+"tab.web" = "Web";
+"web.address" = "Address or search";
+"web.clear" = "Clear";
+"web.reload" = "Reload";
+"web.stop" = "Stop";
+"web.back" = "Back";
+"web.forward" = "Forward";
+"web.dismiss" = "Dismiss";
+"web.blocked" = "Blocked a move to another site";
+"web.openAnyway" = "Open";
+"web.start.title" = "Read web comics translated";
+"web.start.message" = "Paste a page address above. Comic images are translated in place, starting with the ones on screen.";
+"web.translate" = "Translate images";
+"web.translate.off" = "Off";
+"web.translate.on" = "On";
+"web.translate.working" = "Translating…";
+"web.translate.count" = "%d translated";
+"web.adblock" = "Block ads";
+"web.adblock.off" = "Ads allowed";
+"web.adblock.on" = "Ads blocked";
+"web.adblock.preparing" = "Preparing…";
+"web.adblock.basic" = "Basic only";

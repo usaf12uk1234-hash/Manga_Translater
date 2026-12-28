@@ -684,43 +684,60 @@ final class AppEnvironment {
     /// `resolver` 是转义闭包，闭包里**隐式**使用 `self` 会被编译器直接拒绝
     /// （"implicit use of 'self' in closure"）——这个坑在两个方法里各踩过一次，
     /// 因此这里统一成「闭包只碰局部常量」的写法。
-    func makeTranslationController() -> TranslationController {
+    private func makeTranslationResolver() -> TranslationController.Resolver {
         let settings = self.settings
         let cloudModel = cloud
         let endpoint = settings.cloudServiceBaseURL
         let transport = Self.cloudTransport
 
-        return TranslationController(
+        return { backend in
+            switch backend {
+            case .bringYourOwnKey:
+                // 每次现造：用户在设置里改完 Key / 地址后立刻生效，不需要重启
+                return DeepSeekTranslator(
+                    apiKey: SecureValueStore.string(forKey: SecureValueStore.Key.translationAPIKey) ?? "",
+                    baseURL: settings.deepSeekBaseURL,
+                    model: settings.deepSeekModel
+                )
+            case .cloudService:
+                // 未登录时返回 nil，控制器会报「未登录」，界面引导去登录
+                guard let session = cloudModel.session else { return nil }
+                return CloudTranslationService(
+                    client: CloudServiceClient(baseURL: endpoint, transport: transport),
+                    token: session.token,
+                    onRemaining: { remaining in
+                        // 服务端每次翻译都会带回今天的剩余页数，顺手刷新界面上的额度
+                        Task { @MainActor in
+                            cloudModel.applyRemaining(remaining)
+                        }
+                    }
+                )
+            case .appleOnDevice:
+                // 端上翻译走 AppleTranslationBridge（由控制器直接调，不经过协议）
+                return nil
+            }
+        }
+    }
+
+    func makeTranslationController() -> TranslationController {
+        TranslationController(
             store: translationStore,
             settings: settings,
-            resolver: { backend in
-                switch backend {
-                case .bringYourOwnKey:
-                    // 每次现造：用户在设置里改完 Key / 地址后立刻生效，不需要重启
-                    return DeepSeekTranslator(
-                        apiKey: SecureValueStore.string(forKey: SecureValueStore.Key.translationAPIKey) ?? "",
-                        baseURL: settings.deepSeekBaseURL,
-                        model: settings.deepSeekModel
-                    )
-                case .cloudService:
-                    // 未登录时返回 nil，控制器会报「未登录」，界面引导去登录
-                    guard let session = cloudModel.session else { return nil }
-                    return CloudTranslationService(
-                        client: CloudServiceClient(baseURL: endpoint, transport: transport),
-                        token: session.token,
-                        onRemaining: { remaining in
-                            // 服务端每次翻译都会带回今天的剩余页数，顺手刷新界面上的额度
-                            Task { @MainActor in
-                                cloudModel.applyRemaining(remaining)
-                            }
-                        }
-                    )
-                case .appleOnDevice:
-                    // 端上翻译走 AppleTranslationBridge（由控制器直接调，不经过协议）
-                    return nil
-                }
-            },
+            resolver: makeTranslationResolver(),
             bubbleReader: MangaBubbleReader()
+        )
+    }
+
+    /// 웹 브라우저용. 책 화면과 같은 과정을 쓰되 애플 번역 연결은 따로 갖는다(연결 하나에 요청 하나).
+    func makeWebReaderModel() -> WebReaderModel {
+        WebReaderModel(
+            pipeline: PageTranslationPipeline(
+                settings: settings,
+                resolver: makeTranslationResolver(),
+                appleBridge: AppleTranslationBridge(),
+                makeRecognizer: TranslationController.defaultRecognizer,
+                bubbleReader: MangaBubbleReader()
+            )
         )
     }
 

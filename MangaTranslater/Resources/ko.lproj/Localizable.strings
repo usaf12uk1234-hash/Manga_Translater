@@ -471,3 +471,27 @@
 "reader.jump.title" = "목차";
 "settings.reader.footer" = "내 파일과 온라인 소스에 똑같이 적용되며, 바로 반영됩니다.";
 "settings.section.backup" = "백업 및 복원";
+
+/* 웹 브라우저 (2026-12 추가) */
+"tab.web" = "웹";
+"web.address" = "주소 또는 검색어";
+"web.clear" = "지우기";
+"web.reload" = "새로고침";
+"web.stop" = "멈춤";
+"web.back" = "뒤로";
+"web.forward" = "앞으로";
+"web.dismiss" = "닫기";
+"web.blocked" = "다른 사이트로 넘어가려는 것을 막았어요";
+"web.openAnyway" = "열기";
+"web.start.title" = "웹 만화를 번역해서 보기";
+"web.start.message" = "위 칸에 만화 페이지 주소를 붙여 넣으세요. 지금 보이는 그림부터 그 자리에서 번역됩니다.";
+"web.translate" = "그림 번역";
+"web.translate.off" = "번역 꺼짐";
+"web.translate.on" = "번역 켜짐";
+"web.translate.working" = "번역 중…";
+"web.translate.count" = "%d장 번역";
+"web.adblock" = "광고 차단";
+"web.adblock.off" = "차단 꺼짐";
+"web.adblock.on" = "광고 차단";
+"web.adblock.preparing" = "목록 준비 중";
+"web.adblock.basic" = "기본 차단만";
