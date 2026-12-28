@@ -92,7 +92,9 @@ enum AdBlockRules {
     }
 
     static func matches(_ url: URL, custom addresses: [String]) -> Bool {
-        guard let host = url.host(percentEncoded: true)?.lowercased() else { return false }
+        guard var host = url.host(percentEncoded: true)?.lowercased() else { return false }
+        // "a.com." 은 "a.com" 과 같은 곳이다.
+        if host.hasSuffix(".") { host.removeLast() }
         let path = url.path(percentEncoded: true).lowercased()
         return addresses.contains { address in
             let slash = address.firstIndex(of: "/") ?? address.endIndex
@@ -107,9 +109,10 @@ enum AdBlockRules {
     private static func customFilters(_ address: String) -> [String] {
         // 하위 도메인이나 "아이디@" 가 앞에 붙은 경우까지.
         let start = "^[^:]+://([^/]*[.@])?"
-        guard let slash = address.firstIndex(of: "/") else { return [start + escape(address) + "[/:]"] }
-        // 포트는 있어도 없어도 맞는다.
-        let exact = start + escape(String(address[..<slash])) + "(:[0-9]+)?" + escape(String(address[slash...]))
+        // 도메인 끝의 점과 포트는 있어도 없어도 맞는다.
+        let port = "\\.?(:[0-9]+)?"
+        guard let slash = address.firstIndex(of: "/") else { return [start + escape(address) + port + "/"] }
+        let exact = start + escape(String(address[..<slash])) + port + escape(String(address[slash...]))
         return [exact + "$", exact + "[/?#]"]
     }
 

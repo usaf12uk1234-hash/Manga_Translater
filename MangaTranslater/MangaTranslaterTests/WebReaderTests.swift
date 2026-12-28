@@ -239,6 +239,7 @@ struct AdBlockRulesTests {
         #expect(try !blocks("https://ads.example.com/banners", address))
         #expect(try blocks("https://ads.example.com", "ads.example.com"))
         #expect(try blocks("https://user@ads.example.com/x", "ads.example.com"))
+        #expect(try blocks("https://ads.example.com./x", "ads.example.com"))
         #expect(try !blocks("https://ads.example.com:pw@safe.test/", "ads.example.com"))
     }
 
