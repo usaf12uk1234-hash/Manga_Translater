@@ -51,6 +51,102 @@ enum WebAddress {
         }
         return parts.string
     }
+
+    /// 그림을 받을 때 붙일 쿠키.
+    ///
+    /// 번역한 그림은 페이지가 읽을 수 있으므로, 보던 페이지와 그림 주소 **양쪽에** 해당하는 쿠키만 보낸다.
+    /// 다른 사이트의 로그인 쿠키로 받은 그림이 페이지에 넘어가면 안 된다.
+    static func cookieHeader(_ cookies: [HTTPCookie], page: URL?, target: URL, now: Date = Date()) -> String? {
+        guard let page, isWeb(page), isWeb(target),
+              let pageHost = page.host?.lowercased(), let host = target.host?.lowercased() else { return nil }
+        let isSecure = page.scheme?.lowercased() == "https" && target.scheme?.lowercased() == "https"
+        let path = target.path.isEmpty ? "/" : target.path
+        let usable = cookies.filter { cookie in
+            if cookie.isSecure, !isSecure { return false }
+            if let expires = cookie.expiresDate, expires <= now { return false }
+            let base = cookie.path.hasSuffix("/") ? cookie.path : cookie.path + "/"
+            guard path == cookie.path || path.hasPrefix(base) else { return false }
+            return covers(cookie.domain, pageHost) && covers(cookie.domain, host)
+        }
+        guard !usable.isEmpty else { return nil }
+        return HTTPCookie.requestHeaderFields(with: usable)["Cookie"]
+    }
+
+    /// 점으로 시작하는 쿠키 도메인은 하위 도메인까지, 아니면 그 호스트에만 해당한다.
+    private static func covers(_ cookieDomain: String, _ host: String) -> Bool {
+        let domain = cookieDomain.lowercased()
+        guard domain.hasPrefix(".") else { return domain == host }
+        return host == domain.dropFirst() || host.hasSuffix(domain)
+    }
+
+    /// 앱이 페이지 대신 받아도 되는 그림 주소인지. 인터넷 페이지가 집 안 기기(공유기 등)의 그림을 읽지 못하게 한다.
+    static func canFetchImage(page: URL?, target: URL) -> Bool {
+        guard isWeb(target), let host = target.host?.lowercased(), !host.isEmpty else { return false }
+        return !isLocal(host) || host == page?.host?.lowercased()
+    }
+
+    private static func isLocal(_ rawHost: String) -> Bool {
+        let host = rawHost.hasSuffix(".") ? String(rawHost.dropLast()) : rawHost
+        if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") { return true }
+        // IPv6 숫자 주소로 만화 그림을 주는 사이트는 사실상 없으므로 모두 막는다.
+        if host.contains(":") { return true }
+        // 점이 없는 이름과 숫자(10진수·16진수로 적은 IP 포함)도 집 안 주소로 본다.
+        guard host.contains(".") else { return true }
+        let numbers = host.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        guard numbers.count == 4, let a = numbers[0], let b = numbers[1], numbers[2] != nil, numbers[3] != nil else {
+            // "127.1", "0x7f.0.0.1" 처럼 줄여 쓴 IP. 정상 도메인의 마지막 부분은 숫자로 시작하지 않는다.
+            return host.split(separator: ".").last?.first?.isNumber ?? true
+        }
+        return a == 0 || a == 10 || a == 127 || (a == 169 && b == 254) || (a == 192 && b == 168)
+            || (a == 172 && (16...31).contains(b)) || (a == 100 && (64...127).contains(b))
+    }
+
+    /// 다음에 이어 볼 주소로 저장할 글. 로그인 정보로 보이는 값이 있으면 `?` 뒤를 통째로 뺀다.
+    static func storable(_ url: URL) -> String? {
+        guard isWeb(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.user = nil
+        parts.password = nil
+        parts.fragment = nil
+        let words = ["token", "auth", "session", "passw", "secret", "signature", "apikey", "api_key", "credential"]
+        let names: Set<String> = ["key", "code", "sid", "sig", "pwd", "ticket", "jwt", "otp"]
+        let isPrivate = (parts.queryItems ?? []).contains { item in
+            let name = item.name.lowercased()
+            return names.contains(name) || words.contains { name.contains($0) }
+        }
+        if isPrivate { parts.query = nil }
+        return parts.string
+    }
+}
+
+/// 그림을 받는 도중 다른 주소로 넘어갈 때마다 쿠키와 Referer 를 새 주소에 맞게 다시 정한다.
+final class ImageRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+
+    private let page: URL?
+    private let cookies: [HTTPCookie]
+
+    init(page: URL?, cookies: [HTTPCookie]) {
+        self.page = page
+        self.cookies = cookies
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(Self.prepared(request, page: page, cookies: cookies))
+    }
+
+    /// 받으면 안 되는 주소면 nil.
+    static func prepared(_ request: URLRequest, page: URL?, cookies: [HTTPCookie]) -> URLRequest? {
+        guard let url = request.url, WebAddress.canFetchImage(page: page, target: url) else { return nil }
+        var request = request
+        request.setValue(WebAddress.cookieHeader(cookies, page: page, target: url), forHTTPHeaderField: "Cookie")
+        request.setValue(WebAddress.referer(page: page, target: url), forHTTPHeaderField: "Referer")
+        return request
+    }
 }
 
 enum WebNavigationRule {

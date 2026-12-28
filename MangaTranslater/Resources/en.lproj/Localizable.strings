@@ -253,8 +253,9 @@
 "translation.settings.baseURL" = "Endpoint";
 "translation.settings.model" = "Model";
 "translation.settings.apiKey" = "API key";
-"translation.settings.byokFooter" = "The API key is stored in the system keychain (falling back to local storage). The endpoint can point at any OpenAI-compatible service, not only the default one.";
+"translation.settings.byokFooter" = "The API key is stored in the system keychain (kept in memory only if that fails, so you would need to enter it again after restarting). The endpoint can point at any OpenAI-compatible service, not only the default one.";
 "translation.settings.byokMissingKey" = "No API key yet. The translate button in the reader will not work until you add one.";
+"translation.settings.byokMemoryOnly" = "The keychain is unavailable, so the key is kept only until the app quits. You will need to enter it again next time.";
 "translation.settings.onDevice" = "On-device translation";
 "translation.settings.onDeviceDetail" = "Uses the system translation framework. The first use of a language pair may download a language pack.";
 "translation.settings.onDeviceFooter" = "On-device translation handles one page at a time; speed depends on the device.";
@@ -430,7 +431,7 @@
 /* O-6…O-11：阅读器目录/下载/设置、书架刷新与布局、本地文件删除、备份恢复 */
 
 "backup.confirm.action" = "Restore";
-"backup.confirm.message" = "The backup contains %ld categories, %ld titles, %ld repositories and %ld servers. Restoring overwrites your settings and merges the rest into your data (existing items are skipped).";
+"backup.confirm.message" = "The backup contains %ld categories, %ld titles, %ld repositories and %ld servers. Restoring overwrites your settings and merges the rest into your data (existing items are skipped). Translation server addresses are never changed by a backup.";
 "backup.confirm.title" = "Restore from this backup?";
 "backup.done" = "Restored — %ld categories, %ld titles and %ld servers added; settings applied.";
 "backup.error.empty" = "This file is empty.";
@@ -481,6 +482,9 @@
 "web.back" = "Back";
 "web.forward" = "Forward";
 "web.dismiss" = "Dismiss";
+"web.clearData" = "Clear history and cookies";
+"web.clearData.confirm" = "Clear";
+"web.clearData.message" = "Removes visited pages, cookies and saved website data in the Web tab. You will be signed out of websites.";
 "web.blocked" = "Blocked a move to another site";
 "web.openAnyway" = "Open";
 "web.start.title" = "Read web comics translated";

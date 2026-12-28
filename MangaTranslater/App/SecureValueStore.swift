@@ -2,17 +2,13 @@
 //  SecureValueStore.swift
 //  MangaTranslater
 //
-//  敏感值存储：Keychain 优先，失败回退本机存储。
+//  敏感值存储：Keychain 优先，失败时只保存在内存里。
 //
 //  存两类东西：翻译的自备 API Key、云服务账号的登录令牌。
 //
-//  为什么要有回退：侧载 / ad-hoc 签名下 Keychain 可能因缺少 entitlement 而写入失败。
-//  「功能因为存不了密钥而整个不可用」比「密钥存在稍微弱一点的地方」糟糕得多，
-//  因此 Keychain 写失败时回退到 UserDefaults，并在诊断日志里留痕，
-//  让用户在排查时能看到「当前用的是回退存储」。
-//
-//  写入策略：**先写 Keychain；成功则清掉回退值**，避免出现「Keychain 里是新值、
-//  回退里是旧值」这种读一次一个样的状态（读取以 Keychain 优先）。
+//  수정(2026-12): 키체인에 저장하지 못하면 예전에는 UserDefaults 에 암호화 없이 남겼다.
+//  이제는 앱이 켜져 있는 동안만 메모리에 두고, 설정 화면에 그 사실을 알린다.
+//  예전에 남은 값은 처음 읽을 때 키체인(안 되면 메모리)으로 옮기고 지운다.
 //
 
 import Foundation
@@ -35,14 +31,31 @@ enum SecureValueStore {
         static let cloudSession = "cloud_session"
     }
 
-    /// 当前是否在用回退存储（诊断面板展示用）。
-    private(set) static var isUsingFallback = false
+    private static let lock = NSLock()
+    /// 키체인에 저장하지 못한 값. 앱을 끄면 사라진다.
+    private static var memory: [String: String] = [:]
+
+    /// 이 값이 메모리에만 있는지(앱을 다시 켜면 다시 입력해야 하는지).
+    static func isMemoryOnly(_ key: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return memory[key] != nil
+    }
 
     // MARK: 读写
 
     static func string(forKey key: String) -> String? {
-        if let value = keychainGet(key) { return value }
-        return UserDefaults.standard.string(forKey: fallbackKey(key))
+        lock.lock()
+        defer { lock.unlock() }
+        let legacy = UserDefaults.standard.string(forKey: legacyKey(key))
+        // 메모리 값이 있으면 키체인 저장에 실패한 가장 최근 값이다.
+        if let value = memory[key] ?? keychainGet(key) {
+            if legacy != nil { UserDefaults.standard.removeObject(forKey: legacyKey(key)) }
+            return value
+        }
+        guard let legacy, !legacy.isEmpty else { return nil }
+        store(legacy, key: key)
+        return legacy
     }
 
     static func set(_ value: String, forKey key: String) {
@@ -50,24 +63,34 @@ enum SecureValueStore {
             remove(key)
             return
         }
-        if keychainSet(value, key: key) {
-            isUsingFallback = false
-            UserDefaults.standard.removeObject(forKey: fallbackKey(key))
-        } else {
-            isUsingFallback = true
-            diag("安全存储: Keychain 写入失败，回退本机存储（key=\(key)）")
-            UserDefaults.standard.set(value, forKey: fallbackKey(key))
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        store(value, key: key)
     }
 
     static func remove(_ key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        memory[key] = nil
         _ = keychainDelete(key)
-        UserDefaults.standard.removeObject(forKey: fallbackKey(key))
+        UserDefaults.standard.removeObject(forKey: legacyKey(key))
     }
 
     // MARK: 内部
 
-    private static func fallbackKey(_ key: String) -> String {
+    /// 잠근 상태에서 부른다.
+    private static func store(_ value: String, key: String) {
+        if keychainSet(value, key: key) {
+            memory[key] = nil
+        } else {
+            memory[key] = value
+            diag("安全存储: Keychain 写入失败，仅保存在内存（key=\(key)）")
+        }
+        UserDefaults.standard.removeObject(forKey: legacyKey(key))
+    }
+
+    /// 예전 버전이 암호화 없이 저장하던 자리. 이제 옮기고 지우기만 한다.
+    static func legacyKey(_ key: String) -> String {
         "secure_fallback_\(key)"
     }
 

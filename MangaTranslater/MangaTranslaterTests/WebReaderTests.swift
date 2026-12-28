@@ -46,6 +46,60 @@ struct WebReaderRulesTests {
         #expect(WebAddress.referer(page: page, target: plain) == nil)
     }
 
+    private static func cookie(_ name: String, domain: String, secure: Bool = false, path: String = "/") throws -> HTTPCookie {
+        var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "1", .domain: domain, .path: path]
+        if secure { properties[.secure] = "TRUE" }
+        return try #require(HTTPCookie(properties: properties))
+    }
+
+    @Test("그림에는 보던 사이트의 쿠키만 붙인다")
+    func imageCookies() throws {
+        let cookies = [
+            try Self.cookie("shared", domain: ".manga.example"),
+            try Self.cookie("hostOnly", domain: "www.manga.example"),
+            try Self.cookie("other", domain: ".bank.example"),
+            try Self.cookie("safe", domain: ".manga.example", secure: true),
+        ]
+        func header(_ page: String, _ target: String) throws -> String? {
+            WebAddress.cookieHeader(cookies, page: URL(string: page), target: try #require(URL(string: target)))
+        }
+        let page = "https://www.manga.example/1"
+        let sibling = try #require(try header(page, "https://img.manga.example/1.jpg"))
+        #expect(sibling.contains("shared") && sibling.contains("safe") && !sibling.contains("hostOnly"))
+        #expect(try header(page, "https://www.bank.example/me.png") == nil)
+        #expect(try header("https://evil.example/", "https://www.bank.example/me.png") == nil)
+        #expect(try header("https://evilmanga.example/", "https://img.manga.example/1.jpg") == nil)
+        #expect(try header(page, "http://img.manga.example/1.jpg")?.contains("safe") == false)
+    }
+
+    @Test("그림 주소가 다른 사이트로 넘어가면 쿠키를 떼고, 집 안 기기로는 가지 않는다")
+    func imageRedirects() throws {
+        let page = URL(string: "https://evil.example/")
+        let cookies = [try Self.cookie("a", domain: ".evil.example"), try Self.cookie("b", domain: ".bank.example")]
+        var request = URLRequest(url: try #require(URL(string: "https://www.bank.example/me.png")))
+        request.setValue("a=1; b=1", forHTTPHeaderField: "Cookie")
+        let next = try #require(ImageRedirectGuard.prepared(request, page: page, cookies: cookies))
+        #expect(next.value(forHTTPHeaderField: "Cookie") == nil)
+
+        for address in ["http://192.168.0.1/a.png", "http://127.1/a.png", "http://localhost./a", "http://router/a",
+                        "http://[::1]/a", "http://2130706433/a", "file:///etc/hosts"] {
+            let url = try #require(URL(string: address))
+            #expect(ImageRedirectGuard.prepared(URLRequest(url: url), page: page, cookies: cookies) == nil, "\(address)")
+        }
+        let nas = try #require(URL(string: "http://192.168.0.10/1.jpg"))
+        #expect(WebAddress.canFetchImage(page: URL(string: "http://192.168.0.10/"), target: nas))
+        #expect(WebAddress.canFetchImage(page: page, target: try #require(URL(string: "https://cdn1.example.net/1.jpg"))))
+    }
+
+    @Test("마지막 주소를 저장할 때 로그인 정보는 뺀다", arguments: [
+        ("https://a.example/read?no=12#p3", "https://a.example/read?no=12"),
+        ("https://a.example/cb?access_token=x&no=1", "https://a.example/cb"),
+        ("https://user:pw@a.example/1", "https://a.example/1"),
+    ])
+    func storedAddress(input: String, expected: String) throws {
+        #expect(WebAddress.storable(try #require(URL(string: input))) == expected)
+    }
+
     @Test("페이지가 스스로 다른 사이트로 넘기는 것만 막는다")
     func pageMoves() throws {
         let here = URL(string: "https://manga.example.com/1")
@@ -218,6 +272,7 @@ struct WebReaderScriptTests {
         let next = try #require(try await call("return window.__mangaTranslator.next()") as? [String: Any])
         let id = try #require(next["id"] as? String)
         #expect(next["url"] as? String == original)
+        #expect(next["page"] as? String == "about:blank")
         #expect(((try await call("return await window.__mangaTranslator.read(id)", ["id": id])) as? String)?.isEmpty == false)
 
         let shown = try await call(

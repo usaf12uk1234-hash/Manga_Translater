@@ -79,6 +79,10 @@ final class WebReaderModel: NSObject {
 
         let sessionConfiguration = URLSessionConfiguration.ephemeral
         sessionConfiguration.timeoutIntervalForRequest = 30
+        // 쿠키는 받을 때마다 직접 정한다(`WebAddress.cookieHeader`). 자동으로 쌓이거나 붙지 않게 한다.
+        sessionConfiguration.httpCookieStorage = nil
+        sessionConfiguration.httpShouldSetCookies = false
+        sessionConfiguration.urlCache = nil
         imageSession = URLSession(configuration: sessionConfiguration)
 
         let configuration = WKWebViewConfiguration()
@@ -164,6 +168,25 @@ final class WebReaderModel: NSObject {
     func goBack() { webView.goBack() }
     func goForward() { webView.goForward() }
 
+    /// 방문 기록·쿠키·저장된 웹 자료를 모두 지운다. 앞뒤 이동 목록은 따로 지울 수 없으므로,
+    /// 끝난 뒤 화면은 이 모델을 버리고 새로 만들어야 한다.
+    func clearBrowsingData() async {
+        disappear()
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+        // 열려 있던 페이지가 지운 뒤에 다시 쿠키를 남기지 못하게 먼저 빈 화면으로 바꾼다.
+        webView.loadHTMLString("", baseURL: nil)
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            if !webView.isLoading { break }
+        }
+        await webView.configuration.websiteDataStore.removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast
+        )
+        UserDefaults.standard.removeObject(forKey: Key.lastPage)
+        cache.removeAllObjects()
+    }
+
     func reloadOrStop() {
         if webView.isLoading { webView.stopLoading() } else { webView.reload() }
     }
@@ -247,7 +270,8 @@ final class WebReaderModel: NSObject {
             }
             guard !Task.isCancelled else { return }
             isTranslating = true
-            await handle(id: id, address: address)
+            let page = (next["page"] as? String).flatMap { URL(string: $0) }
+            await handle(id: id, address: address, page: page)
             if failuresInRow >= 3 {
                 failuresInRow = 0
                 translatesImages = false
@@ -256,15 +280,17 @@ final class WebReaderModel: NSObject {
         }
     }
 
-    private func handle(id: String, address: String) async {
-        let cacheKey = (appliedSettings + "|" + address) as NSString
+    private func handle(id: String, address: String, page: URL?) async {
+        // 한 사이트에서 받은 그림을 다른 사이트에 넘기지 않도록 페이지의 출처별로 보관한다.
+        let origin = "\(page?.scheme ?? "")://\(page?.host ?? ""):\(page?.port ?? 0)"
+        let cacheKey = (appliedSettings + "|" + origin + "|" + address) as NSString
         var mark = "failed"
         do {
             let output: Data?
             if let cached = cache.object(forKey: cacheKey) {
                 output = cached as Data
             } else {
-                guard let image = await loadImage(id: id, address: address) else {
+                guard let image = await loadImage(id: id, address: address, page: page) else {
                     // 보호된 그림일 수 있다. 다른 그림은 계속 진행한다.
                     diag("웹 번역: 그림을 받지 못함")
                     if !Task.isCancelled { await setMark(id, "failed") }
@@ -357,27 +383,26 @@ final class WebReaderModel: NSObject {
 
     // MARK: - 그림 받기
 
-    private func loadImage(id: String, address: String) async -> UIImage? {
-        if let url = URL(string: address), WebAddress.isWeb(url), let image = await download(url) { return image }
+    private func loadImage(id: String, address: String, page: URL?) async -> UIImage? {
+        if let url = URL(string: address), WebAddress.isWeb(url), let image = await download(url, page: page) { return image }
         guard let text = await call("return await window.__mangaTranslator.read(id)", ["id": id]) as? String,
               let data = Data(base64Encoded: text) else { return nil }
         return UIImage(data: data)
     }
 
-    /// 페이지가 받을 때와 같은 쿠키·Referer·브라우저 표시로 받는다. 쿠키는 그림 주소에 맞는 것만 붙는다.
-    private func download(_ url: URL) async -> UIImage? {
-        for cookie in await webView.configuration.websiteDataStore.httpCookieStore.allCookies() {
-            imageSession.configuration.httpCookieStorage?.setCookie(cookie)
+    /// 페이지가 받을 때와 비슷한 Referer·브라우저 표시로 받는다. 쿠키는 보던 사이트의 것만 붙는다.
+    private func download(_ url: URL, page: URL?) async -> UIImage? {
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        guard var request = ImageRedirectGuard.prepared(URLRequest(url: url), page: page, cookies: cookies) else {
+            return nil
         }
-        var request = URLRequest(url: url)
         request.setValue("image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", forHTTPHeaderField: "Accept")
-        if let referer = WebAddress.referer(page: webView.url, target: url) {
-            request.setValue(referer, forHTTPHeaderField: "Referer")
-        }
         if let agent = await call("return navigator.userAgent") as? String {
             request.setValue(agent, forHTTPHeaderField: "User-Agent")
         }
-        guard let (data, response) = try? await imageSession.data(for: request),
+        guard let (data, response) = try? await imageSession.data(
+                  for: request, delegate: ImageRedirectGuard(page: page, cookies: cookies)
+              ),
               let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
               data.count <= 40 * 1024 * 1024 else { return nil }
         return UIImage(data: data)
@@ -464,8 +489,8 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
         translatedCount = 0
         failuresInRow = 0
         stopWorker()
-        if let url = webView.url, WebAddress.isWeb(url) {
-            UserDefaults.standard.set(url.absoluteString, forKey: Key.lastPage)
+        if let url = webView.url, let address = WebAddress.storable(url) {
+            UserDefaults.standard.set(address, forKey: Key.lastPage)
         }
     }
 

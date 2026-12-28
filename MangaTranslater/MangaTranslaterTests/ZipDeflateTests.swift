@@ -156,6 +156,18 @@ struct ZipDeflateTests {
         options: .ignoreUnknownCharacters
     )!
 
+    @Test("크기를 부풀려 적은 항목은 메모리를 잡기 전에 거절한다", arguments: [UInt32.max, UInt32(200 * 1024 * 1024)])
+    func rejectsInflatedSize(claimed: UInt32) throws {
+        // 중앙 목록의 압축 해제 크기(+24)만 바꾼다.
+        var data = Self.deflateArchiveData
+        let central = try #require(data.range(of: Data([0x50, 0x4B, 0x01, 0x02])))
+        for index in 0..<4 {
+            data[central.lowerBound + 24 + index] = UInt8((claimed >> (8 * UInt32(index))) & 0xFF)
+        }
+        let reader = try ZipArchiveReader(data: data)
+        #expect(throws: ZipArchiveError.self) { _ = try reader.data(for: "0001.jpg") }
+    }
+
     // MARK: 正常路径
 
     @Test("能读取 deflate 压缩的条目")

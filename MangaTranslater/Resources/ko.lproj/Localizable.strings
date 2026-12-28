@@ -253,8 +253,9 @@
 "translation.settings.baseURL" = "서버 주소";
 "translation.settings.model" = "모델";
 "translation.settings.apiKey" = "API 키";
-"translation.settings.byokFooter" = "API 키는 iPhone의 키체인에 저장됩니다(불가능하면 앱 저장 공간 사용). 기본 주소 외에 OpenAI 호환 서비스라면 모두 사용할 수 있습니다.";
+"translation.settings.byokFooter" = "API 키는 iPhone의 키체인에 저장됩니다(저장할 수 없으면 앱을 끌 때까지만 기억하므로 다시 입력해야 합니다). 기본 주소 외에 OpenAI 호환 서비스라면 모두 사용할 수 있습니다.";
 "translation.settings.byokMissingKey" = "아직 API 키가 없습니다. 키를 입력해야 읽기 화면의 번역 버튼을 쓸 수 있습니다.";
+"translation.settings.byokMemoryOnly" = "키체인에 저장하지 못해 앱을 끌 때까지만 키를 기억합니다. 다음에 켜면 다시 입력해야 합니다.";
 "translation.settings.onDevice" = "기기 내 번역";
 "translation.settings.onDeviceDetail" = "iPhone의 번역 기능을 사용합니다. 처음 쓰는 언어는 언어 파일을 내려받을 수 있습니다.";
 "translation.settings.onDeviceFooter" = "기기 내 번역은 한 번에 한 쪽씩 처리하며, 속도는 기기 성능에 따라 다릅니다.";
@@ -430,7 +431,7 @@
 /* 목차, 백업, 서재 새로 고침, 파일 삭제 */
 
 "backup.confirm.action" = "복원";
-"backup.confirm.message" = "백업에 분류 %ld개, 작품 %ld개, 저장소 %ld개, 서버 %ld개가 있습니다. 설정은 백업 내용으로 바뀌고, 나머지는 기존 데이터에 합쳐집니다(이미 있는 항목은 건너뜀).";
+"backup.confirm.message" = "백업에 분류 %ld개, 작품 %ld개, 저장소 %ld개, 서버 %ld개가 있습니다. 설정은 백업 내용으로 바뀌고, 나머지는 기존 데이터에 합쳐집니다(이미 있는 항목은 건너뜀). 번역 서버 주소는 백업으로 바뀌지 않습니다.";
 "backup.confirm.title" = "이 백업으로 복원할까요?";
 "backup.done" = "복원했습니다. 분류 %ld개, 작품 %ld개, 서버 %ld개를 추가하고 설정을 적용했습니다.";
 "backup.error.empty" = "빈 파일입니다.";
@@ -481,6 +482,9 @@
 "web.back" = "뒤로";
 "web.forward" = "앞으로";
 "web.dismiss" = "닫기";
+"web.clearData" = "방문 기록과 쿠키 지우기";
+"web.clearData.confirm" = "지우기";
+"web.clearData.message" = "웹 탭에서 연 페이지 기록, 쿠키, 저장된 사이트 자료를 지웁니다. 로그인한 사이트에서는 로그아웃됩니다.";
 "web.blocked" = "다른 사이트로 넘어가려는 것을 막았어요";
 "web.openAnyway" = "열기";
 "web.start.title" = "웹 만화를 번역해서 보기";

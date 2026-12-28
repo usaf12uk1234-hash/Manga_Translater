@@ -657,7 +657,7 @@ final class AppEnvironment {
         }
 
         // 5) 设置
-        settings.apply(bundle.settings)
+        settings.apply(BackupMerge.settingsToApply(backup: bundle.settings, current: settings.snapshot()))
 
         // 一条诊断日志写成**单个字面量**：拼接的第二段前面不是 `diag(`，
         // 会被「用户可见文案扫描」当成漏本地化的界面文案（实测踩到）。

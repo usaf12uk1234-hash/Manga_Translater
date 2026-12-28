@@ -116,7 +116,7 @@ document.documentElement.dataset.lang =
 <p>and can only be enabled after explicitly confirming "I am 18 or older". The App</p>
 <p>bundles, recommends, and hosts no content site, and will not fetch content for you.</p>
 <h2 id="8-security">8. Security</h2>
-<ul><li>Credentials and tokens prefer the system keychain, falling back to local storage</li></ul>
+<ul><li>Credentials and tokens prefer the system keychain, kept in memory only</li></ul>
 <p>when the keychain is unavailable (with a redacted log entry).</p>
 <ul><li>The hosted service is HTTPS-only; expired JWTs make the client fall back to the</li></ul>
 <p>signed-out state.</p>
@@ -205,7 +205,7 @@ document.documentElement.dataset.lang =
 <p>「我已年满 18 周岁」。本 App 不内置、不推荐、不收录任何内容站点，</p>
 <p>也不会替你去获取任何内容。</p>
 <h2 id="8-安全">8. 安全</h2>
-<ul><li>凭据与令牌优先存系统钥匙串，钥匙串不可用时回退到本机存储（并记录一条脱敏日志）。</li><li>服务端只提供 HTTPS 接口；JWT 过期后客户端自动退回未登录状态。</li><li>请求体里的密钥、令牌在写入日志前会被脱敏。</li><li>但请理解：没有任何系统能承诺「绝对安全」。本 App 是侧载分发的开源软件，</li></ul>
+<ul><li>凭据与令牌优先存系统钥匙串，钥匙串不可用时只保存在内存中（并记录一条脱敏日志）。</li><li>服务端只提供 HTTPS 接口；JWT 过期后客户端自动退回未登录状态。</li><li>请求体里的密钥、令牌在写入日志前会被脱敏。</li><li>但请理解：没有任何系统能承诺「绝对安全」。本 App 是侧载分发的开源软件，</li></ul>
 <p>请自行评估你所添加的源与仓库是否可信。</p>
 <h2 id="9-政策变更">9. 政策变更</h2>
 <p>政策变更会写进仓库的更新日志与官网页面，并更新本文顶部日期。</p>

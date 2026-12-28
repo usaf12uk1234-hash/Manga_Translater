@@ -120,7 +120,7 @@ bundles, recommends, and hosts no content site, and will not fetch content for y
 
 ## 8. Security
 
-- Credentials and tokens prefer the system keychain, falling back to local storage
+- Credentials and tokens prefer the system keychain, kept in memory only
   when the keychain is unavailable (with a redacted log entry).
 - The hosted service is HTTPS-only; expired JWTs make the client fall back to the
   signed-out state.

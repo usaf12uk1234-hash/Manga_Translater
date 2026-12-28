@@ -207,7 +207,7 @@ enum LegalText {
 
     ## 8. Security
 
-    - Credentials and tokens prefer the system keychain, falling back to local storage
+    - Credentials and tokens prefer the system keychain, kept in memory only
       when the keychain is unavailable (with a redacted log entry).
     - The hosted service is HTTPS-only; expired JWTs make the client fall back to the
       signed-out state.
@@ -338,7 +338,7 @@ enum LegalText {
 
     ## 8. 安全
 
-    - 凭据与令牌优先存系统钥匙串，钥匙串不可用时回退到本机存储（并记录一条脱敏日志）。
+    - 凭据与令牌优先存系统钥匙串，钥匙串不可用时只保存在内存中（并记录一条脱敏日志）。
     - 服务端只提供 HTTPS 接口；JWT 过期后客户端自动退回未登录状态。
     - 请求体里的密钥、令牌在写入日志前会被脱敏。
     - 但请理解：没有任何系统能承诺「绝对安全」。本 App 是侧载分发的开源软件，

@@ -247,6 +247,20 @@ enum BackupMerge {
         return result
     }
 
+    /// 추가(2026-12): 복원할 설정. 서버 주소는 이 기기의 것을 그대로 둔다.
+    ///
+    /// 저장된 API 키와 로그인 토큰은 이 주소로 보내진다. 백업 파일이 주소를 바꿀 수 있으면
+    /// 조작된 파일 하나로 키를 다른 서버에 보내게 만들 수 있다.
+    static func settingsToApply(backup: SettingsSnapshot, current: SettingsSnapshot) -> SettingsSnapshot {
+        var result = backup
+        // 모델 이름은 주소와 짝이므로, 주소가 다르면 함께 지금 것을 쓴다.
+        if backup.deepSeekBaseURL != current.deepSeekBaseURL { result.deepSeekModel = current.deepSeekModel }
+        result.deepSeekBaseURL = current.deepSeekBaseURL
+        result.cloudServiceBaseURL = current.cloudServiceBaseURL
+        result.cloudUpgradeURL = current.cloudUpgradeURL
+        return result
+    }
+
     /// 分类归属的重映射：备份里的分类名 → 本地分类标识。
     ///
     /// 恢复分类时新分类会拿到**新的标识**（`createCategory` 自己生成），

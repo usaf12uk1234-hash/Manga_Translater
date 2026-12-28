@@ -27,7 +27,7 @@ protocol CloudSessionStoring: Sendable {
 
 // MARK: - 生产实现
 
-/// 落在 `SecureValueStore`（Keychain 优先，失败回退本机存储）。
+/// 落在 `SecureValueStore`（Keychain 优先，失败时只保存在内存）。
 struct CloudSessionStore: CloudSessionStoring {
 
     private var key: String { SecureValueStore.Key.cloudSession }

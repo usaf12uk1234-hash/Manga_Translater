@@ -283,6 +283,12 @@ public struct ZipArchiveWriter {
 /// ZIP 读取器（仅支持 store 模式条目）。
 public struct ZipArchiveReader {
 
+    /// 추가(2026-12): 한 항목을 풀었을 때의 상한. 크기는 파일이 스스로 적은 값이라 믿을 수 없고,
+    /// 그대로 메모리를 잡으면 작은 파일 하나로 앱이 꺼질 수 있다.
+    public static let maxEntryBytes = 256 * 1024 * 1024
+    /// DEFLATE 가 낼 수 있는 최대 압축률(약 1032배).
+    private static let maxDeflateRatio = 1032
+
     /// 中央目录条目内部表示。
     private struct CentralEntry {
         let name: String
@@ -379,6 +385,13 @@ public struct ZipArchiveReader {
     public func data(for name: String) throws -> Data {
         guard let entry = centralEntries.first(where: { $0.name == name }) else {
             throw ZipArchiveError.entryNotFound(name)
+        }
+
+        guard entry.uncompressedSize <= Self.maxEntryBytes else {
+            throw ZipArchiveError.tooManyBytes(Self.maxEntryBytes)
+        }
+        if entry.compression == 8, entry.uncompressedSize > (entry.compressedSize + 1) * Self.maxDeflateRatio {
+            throw ZipArchiveError.corruptEntry(name)
         }
 
         // 本地头：30 字节固定 + 名称长度 + 扩展长度

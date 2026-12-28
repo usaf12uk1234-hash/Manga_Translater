@@ -15,6 +15,8 @@ struct WebReaderView: View {
 
     @State private var model: WebReaderModel?
     @State private var address = ""
+    @State private var isConfirmingClear = false
+    @State private var isClearing = false
     @FocusState private var isEditingAddress: Bool
 
     var body: some View {
@@ -45,7 +47,7 @@ struct WebReaderView: View {
             }
             if let blocked = model.blocked { blockedBanner(blocked, model) }
             ZStack {
-                WebReaderContainer(webView: model.webView)
+                WebReaderContainer(webView: model.webView).id(ObjectIdentifier(model.webView))
                 if model.pageURL == nil, !model.isLoading { startPage }
             }
             toolbar(model)
@@ -63,6 +65,25 @@ struct WebReaderView: View {
             Button(L("common.ok")) {}
         } message: {
             Text(model.message ?? "")
+        }
+        .confirmationDialog(L("web.clearData"), isPresented: $isConfirmingClear, titleVisibility: .visible) {
+            Button(L("web.clearData.confirm"), role: .destructive) { clearBrowsingData(model) }
+            Button(L("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L("web.clearData.message"))
+        }
+        .disabled(isClearing)
+    }
+
+    private func clearBrowsingData(_ model: WebReaderModel) {
+        isClearing = true
+        Task {
+            await model.clearBrowsingData()
+            let fresh = environment.makeWebReaderModel()
+            self.model = fresh
+            address = ""
+            isClearing = false
+            await fresh.appear()
         }
     }
 
@@ -149,6 +170,9 @@ struct WebReaderView: View {
                 status: adBlockStatus(model),
                 isOn: model.blocksAds
             ) { model.setBlocksAds(!model.blocksAds) }
+            Spacer()
+            Button { isConfirmingClear = true } label: { Image(systemName: "trash") }
+                .accessibilityLabel(L("web.clearData"))
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 8)

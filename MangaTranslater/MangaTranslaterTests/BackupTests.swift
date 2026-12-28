@@ -232,6 +232,43 @@ struct BackupMergeTests {
 @MainActor
 struct BackupRestoreTests {
 
+    @Test("백업은 번역 서버 주소를 바꾸지 못한다(저장된 키가 다른 서버로 가지 않게)")
+    func keepsServerAddresses() {
+        var current = SettingsSnapshot()
+        current.deepSeekModel = "mine"
+        var backup = SettingsSnapshot()
+        backup.fontScale = 1.4
+        backup.deepSeekBaseURL = "https://evil.example"
+        backup.cloudServiceBaseURL = "https://evil.example"
+        backup.cloudUpgradeURL = "https://evil.example"
+        backup.deepSeekModel = "theirs"
+
+        let result = BackupMerge.settingsToApply(backup: backup, current: current)
+        #expect(result.fontScale == 1.4)
+        #expect(result.deepSeekBaseURL == current.deepSeekBaseURL)
+        #expect(result.cloudServiceBaseURL == current.cloudServiceBaseURL)
+        #expect(result.cloudUpgradeURL == current.cloudUpgradeURL)
+        #expect(result.deepSeekModel == "mine")
+    }
+
+    @Test("키는 암호화 없이 저장하지 않고, 예전에 남은 값은 옮긴 뒤 지운다")
+    func secretsNeverReachDefaults() {
+        let key = "test-\(UUID().uuidString)"
+        let slot = SecureValueStore.legacyKey(key)
+        defer { SecureValueStore.remove(key) }
+
+        UserDefaults.standard.set("old", forKey: slot)
+        #expect(SecureValueStore.string(forKey: key) == "old")
+        #expect(UserDefaults.standard.string(forKey: slot) == nil)
+
+        SecureValueStore.set("new", forKey: key)
+        #expect(SecureValueStore.string(forKey: key) == "new")
+        #expect(UserDefaults.standard.string(forKey: slot) == nil)
+
+        SecureValueStore.remove(key)
+        #expect(SecureValueStore.string(forKey: key) == nil)
+    }
+
     /// 造一个「够用」的应用环境：内存书架 + 临时目录 + 独立 UserDefaults。
     private static func makeEnvironment() throws -> (AppEnvironment, URL) {
         let root = try TestFileSystem.makeTemporaryDirectory()

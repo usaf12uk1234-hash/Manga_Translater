@@ -115,7 +115,8 @@ enum WebReaderScript {
             const score = distance * 10 + Math.max(0, box.top);
             if (score < bestDistance) { best = record; bestDistance = score; }
           }
-          return best ? { id: best.id, url: best.source } : null;
+          // 어느 페이지의 그림인지 함께 알린다. 이동 중에는 앱이 아는 주소와 다를 수 있다.
+            return best ? { id: best.id, url: best.source, page: location.href } : null;
         },
 
         // 앱이 직접 받을 수 없는 그림(blob: 등)을 페이지 안에서 읽는다.
