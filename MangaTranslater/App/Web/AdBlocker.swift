@@ -88,8 +88,10 @@ final class AdBlocker {
         return await edit { $0.contains(entry) ? $0 : $0 + [entry] } ? .added(entry) : .failed
     }
 
-    func unblock(_ address: String) async {
-        _ = await edit { $0.filter { $0 != address } }
+    /// - Returns: 규칙을 다시 만들지 못해 그대로 남았으면 false.
+    @discardableResult
+    func unblock(_ address: String) async -> Bool {
+        await edit { $0.filter { $0 != address } }
     }
 
     /// 진행 중인 추가·삭제가 규칙에 반영될 때까지 기다린다.

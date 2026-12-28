@@ -42,10 +42,11 @@ enum AdPickerScript {
       node = parent;
     }
 
+    // popup 은 만화 보는 창의 이름으로도 쓰여 넣지 않는다.
     // 숫자가 길게 든 이름은 열 때마다 바뀌는 경우가 많다.
     const isStable = name => name.length < 60 && !/\d{3,}/.test(name);
     const adWords = new Set(['ad', 'ads', 'adv', 'advert', 'advertisement', 'advertising', 'adsense', 'adsbygoogle',
-      'adbox', 'adwrap', 'adarea', 'banner', 'banners', 'sponsor', 'sponsored', 'popup']);
+      'adbox', 'adwrap', 'adarea', 'banner', 'banners', 'sponsor', 'sponsored']);
     const isAdName = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)
       .some(word => adWords.has(word));
 
@@ -81,8 +82,13 @@ enum AdPickerScript {
       const site = host => host.split('.').slice(-2).join('.');
       const found = new Set();
       const inside = [node, ...node.querySelectorAll('a[href], iframe[src]')];
+      // 감싼 링크는 고른 것 말고 다른 내용이 없을 때만 쓴다.
       const around = node.closest('a[href]');
-      for (const item of around ? [around, ...inside] : inside) {
+      let isAlone = !!around;
+      for (let item = node; isAlone && item !== around; item = item.parentElement) {
+        isAlone = ![...item.parentElement.childNodes].some(child => child !== item && isShown(child));
+      }
+      for (const item of isAlone ? [around, ...inside] : inside) {
         const name = { a: 'href', iframe: 'src' }[item.localName];
         if (!name || !item.getAttribute(name)) continue;
         let url;
@@ -90,7 +96,10 @@ enum AdPickerScript {
         if (!/^https?:$/.test(url.protocol) || !/^[a-z0-9.-]+$/.test(url.hostname)) continue;
         if (site(url.hostname) === site(location.hostname)) continue;
         const raw = item.getAttribute(name);
-        if (isAdName(url.hostname)) found.add(item.localName + '[' + name + '*="//' + url.hostname + '"]');
+        const start = raw.match(/^(?:https?:)?\/\/([^\/?#]+)\//i);
+        if (start && start[1] === url.hostname && isAdName(url.hostname)) {
+          found.add(item.localName + '[' + name + '^="' + start[0] + '"]');
+        }
         else if (!/[\n\r\f]/.test(raw)) found.add(item.localName + '[' + name + '="' + raw.replace(/["\\]/g, '\\$&') + '"]');
       }
       return found.size > 0 && found.size <= 3 ? [...found].join(', ') : '';
@@ -113,9 +122,10 @@ enum AdPickerScript {
     /// 마지막에 숨긴 것을 다시 보인다.
     static let undo = #"""
     const last = (window.__adPickHidden || []).pop();
-    if (!last) return;
+    if (!last) return true;
     const [node, value, priority, modal] = last;
     if (value) node.style.setProperty('display', value, priority); else node.style.removeProperty('display');
     if (modal && modal.isConnected && !modal.open) modal.showModal();
+    return true;
     """#
 }

@@ -273,7 +273,7 @@ final class WebReaderModel: NSObject {
     // MARK: - 눌러서 지우기
 
     func startPickingAds() {
-        guard blocksAds, !isRetired, webView.url != nil else { return }
+        guard blocksAds, !isRetired, !isPickingAds, webView.url != nil else { return }
         pickingID += 1
         pickedAds = []
         isHandlingPick = false
@@ -315,12 +315,15 @@ final class WebReaderModel: NSObject {
     }
 
     func undoPickedAd() {
-        guard isPickingAds, !isHandlingPick, let last = pickedAds.popLast() else { return }
+        guard isPickingAds, !isHandlingPick, let last = pickedAds.last else { return }
         isHandlingPick = true
         let id = pickingID
         Task {
-            _ = await call(AdPickerScript.undo)
-            if case .added(let entry) = last { await adBlocker.unblock(entry) }
+            // 규칙을 지우지 못하면 숨긴 채로 두어 다시 누를 수 있게 한다.
+            var isRemoved = true
+            if case .added(let entry) = last { isRemoved = await adBlocker.unblock(entry) }
+            guard pickingID == id else { return }
+            if isRemoved, await call(AdPickerScript.undo) != nil, pickingID == id { pickedAds.removeLast() }
             if pickingID == id { isHandlingPick = false }
         }
     }
