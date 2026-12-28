@@ -135,6 +135,7 @@ enum WebAddress {
             // 값 안에 다른 주소가 통째로 들어 있으면 그 안의 로그인 정보까지는 알 수 없다.
             // auth_code, client_auth, authorization_code 등은 빼되 작가(author)는 남긴다.
             let withoutAuthor = name.replacingOccurrences(of: "authoriz", with: "token")
+                .replacingOccurrences(of: "authoris", with: "token")
                 .replacingOccurrences(of: "author", with: "")
             if withoutAuthor.contains("auth") || withoutAuthor.contains("token") { return true }
             return names.contains(name) || words.contains { name.contains($0) } || item.value?.contains("://") == true
@@ -187,7 +188,8 @@ enum WebNavigationRule {
     /// - Parameters:
     ///   - isScripted: 사용자가 누른 링크·양식·뒤로 가기가 아니라 페이지가 스스로 옮기는 경우.
     ///   - isFollowingRequest: 이미 허락한 이동의 중간 단계(서버가 다른 주소로 넘기는 경우).
-    ///   - isBlockedByHand: 사용자가 직접 넣은 차단 주소인 경우. 누른 링크라도 묻는다.
+    ///   - isBlockedByHand: 사용자가 직접 넣은 차단 주소인 경우. 누른 링크나
+    ///     서버가 넘기는 중이라도 묻는다. 사용자가 직접 연 경우는 부르는 쪽에서 뺀다.
     static func page(
         from current: URL?,
         to target: URL,
@@ -199,7 +201,7 @@ enum WebNavigationRule {
         if target.scheme?.lowercased() == "about" { return .allow }
         // 앱스토어 등 다른 앱을 여는 주소는 웹 화면에서 처리할 수 없으므로 항상 묻는다.
         guard WebAddress.isWeb(target) else { return .ask }
-        if blocksAds, isBlockedByHand, !isFollowingRequest { return .ask }
+        if blocksAds, isBlockedByHand { return .ask }
         guard blocksAds, isScripted, !isFollowingRequest, let site = WebAddress.site(of: current) else { return .allow }
         return site == WebAddress.site(of: target) ? .allow : .ask
     }

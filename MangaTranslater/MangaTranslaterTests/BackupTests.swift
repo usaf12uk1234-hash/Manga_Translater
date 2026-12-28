@@ -272,6 +272,15 @@ struct BackupRestoreTests {
         #expect(SecureValueStore.string(forKey: key) == nil)
         #expect(!SecureValueStore.isMemoryOnly(key))
 
+        // 지난번에 지우지 못했다는 표시가 있으면 키체인에 남은 값을 돌려주지 않는다.
+        SecureValueStore.set("again", forKey: key)
+        if !SecureValueStore.isMemoryOnly(key) {
+            UserDefaults.standard.set(true, forKey: SecureValueStore.deletedKey(key))
+            #expect(SecureValueStore.string(forKey: key) == nil)
+            #expect(SecureValueStore.string(forKey: key) == nil)
+        }
+        SecureValueStore.remove(key)
+
         UserDefaults.standard.set("", forKey: slot)
         #expect(SecureValueStore.string(forKey: key) == nil)
         #expect(UserDefaults.standard.object(forKey: slot) == nil)

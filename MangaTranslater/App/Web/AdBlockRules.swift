@@ -67,12 +67,12 @@ enum AdBlockRules {
 
     /// 직접 넣은 주소의 규칙. 화면 전체 이동은 여기서 막지 않는다(빈 화면만 남으므로 앱이 물어본다).
     static func custom(_ addresses: [String]) -> String {
-        json(addresses.flatMap { address -> [[String: Any]] in
+        json(addresses.flatMap(customFilters).flatMap { filter -> [[String: Any]] in
             let action = ["type": "block"]
             return [
                 [
                     "trigger": [
-                        "url-filter": customFilter(address),
+                        "url-filter": filter,
                         "resource-type": [
                             "script", "image", "style-sheet", "font", "media", "fetch", "websocket", "ping", "other",
                         ],
@@ -81,7 +81,7 @@ enum AdBlockRules {
                 ],
                 [
                     "trigger": [
-                        "url-filter": customFilter(address),
+                        "url-filter": filter,
                         "resource-type": ["document"],
                         "load-context": ["child-frame"],
                     ] as [String: Any],
@@ -92,21 +92,25 @@ enum AdBlockRules {
     }
 
     static func matches(_ url: URL, custom addresses: [String]) -> Bool {
-        // 웹 화면은 "https://a.com" 을 "https://a.com/" 으로 바꿔 다룬다.
-        var text = url.absoluteString
-        if var parts = URLComponents(url: url, resolvingAgainstBaseURL: true), parts.path.isEmpty {
-            parts.path = "/"
-            text = parts.string ?? text
-        }
+        guard let host = url.host(percentEncoded: true)?.lowercased() else { return false }
+        let path = url.path(percentEncoded: true).lowercased()
         return addresses.contains { address in
-            text.range(of: customFilter(address), options: [.regularExpression, .caseInsensitive]) != nil
+            let slash = address.firstIndex(of: "/") ?? address.endIndex
+            let blockedHost = address[..<slash]
+            let blockedPath = address[slash...].lowercased()
+            guard host == blockedHost || host.hasSuffix("." + blockedHost) else { return false }
+            return blockedPath.isEmpty || path == blockedPath || path.hasPrefix(blockedPath + "/")
         }
     }
 
-    private static func customFilter(_ address: String) -> String {
-        guard let slash = address.firstIndex(of: "/") else { return hostPrefix + escape(address) + "[/:]" }
-        // 경로까지 적은 경우 포트는 있어도 없어도 맞는다.
-        return hostPrefix + escape(String(address[..<slash])) + "(:[0-9]+)?" + escape(String(address[slash...]))
+    /// `matches` 와 같은 뜻의 WebKit 정규식. WebKit 은 "또는"(|)을 받지 않아 경로는 둘로 나눈다.
+    private static func customFilters(_ address: String) -> [String] {
+        // 하위 도메인이나 "아이디@" 가 앞에 붙은 경우까지.
+        let start = "^[^:]+://([^/]*[.@])?"
+        guard let slash = address.firstIndex(of: "/") else { return [start + escape(address) + "[/:]"] }
+        // 포트는 있어도 없어도 맞는다.
+        let exact = start + escape(String(address[..<slash])) + "(:[0-9]+)?" + escape(String(address[slash...]))
+        return [exact + "$", exact + "[/?#]"]
     }
 
     static func convert(_ text: String) -> Converted {

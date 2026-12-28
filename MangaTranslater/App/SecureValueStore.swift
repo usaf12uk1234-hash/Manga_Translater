@@ -47,6 +47,11 @@ enum SecureValueStore {
     static func string(forKey key: String) -> String? {
         lock.lock()
         defer { lock.unlock() }
+        if memory[key] == nil, UserDefaults.standard.bool(forKey: deletedKey(key)) {
+            // 지난번에 지우지 못한 값이다. 다시 지워 보고, 이번에도 안 되면 없는 것으로 다룬다.
+            if keychainDelete(key) { UserDefaults.standard.removeObject(forKey: deletedKey(key)) }
+            return nil
+        }
         let legacy = UserDefaults.standard.string(forKey: legacyKey(key))
         // 메모리 값이 있으면 키체인 저장에 실패한 가장 최근 값이다.
         if let value = memory[key] ?? keychainGet(key) {
@@ -75,7 +80,7 @@ enum SecureValueStore {
     static func remove(_ key: String) {
         lock.lock()
         defer { lock.unlock() }
-        if keychainDelete(key) {
+        if deleteOrMark(key) {
             memory[key] = nil
         } else {
             // 지우지 못한 옛 값이 다시 읽히지 않게 한다.
@@ -91,13 +96,30 @@ enum SecureValueStore {
     private static func store(_ value: String, key: String) {
         if keychainSet(value, key: key) {
             memory[key] = nil
+            UserDefaults.standard.removeObject(forKey: deletedKey(key))
         } else {
             memory[key] = value
             // 다음에 켰을 때 옛 값이 되살아나지 않게 한다.
-            _ = keychainDelete(key)
+            _ = deleteOrMark(key)
             diag("安全存储: Keychain 写入失败，仅保存在内存（key=\(key)）")
         }
         UserDefaults.standard.removeObject(forKey: legacyKey(key))
+    }
+
+    /// 지우지 못하면 표시를 남겨, 앱을 다시 켜도 옛 값이 되살아나지 않게 한다.
+    private static func deleteOrMark(_ key: String) -> Bool {
+        let isDeleted = keychainDelete(key)
+        if isDeleted {
+            UserDefaults.standard.removeObject(forKey: deletedKey(key))
+        } else {
+            UserDefaults.standard.set(true, forKey: deletedKey(key))
+        }
+        return isDeleted
+    }
+
+    /// "지웠어야 하는 값" 표시. 비밀 값은 들어가지 않는다.
+    static func deletedKey(_ key: String) -> String {
+        "secure_deleted_\(key)"
     }
 
     /// 예전 버전이 암호화 없이 저장하던 자리. 이제 옮기고 지우기만 한다.

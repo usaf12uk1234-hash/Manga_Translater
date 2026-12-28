@@ -102,6 +102,7 @@ struct WebReaderRulesTests {
         ("https://a.example/1?next=https://b.example/?t=1", "https://a.example/1"),
         ("https://a.example/1?author=kim", "https://a.example/1?author=kim"),
         ("https://a.example/1?client_auth=x", "https://a.example/1"),
+        ("https://a.example/1?authorisation=x", "https://a.example/1"),
         ("https://a.example/1?authorization_code=x", "https://a.example/1"),
     ])
     func storedAddress(input: String, expected: String) throws {
@@ -235,7 +236,10 @@ struct AdBlockRulesTests {
         #expect(try blocks("https://ads.example.com:8443/banner", address))
         #expect(try blocks("https://ads.example.com/banner/1.js", address))
         #expect(try !blocks("https://ads.example.com/comic/1.jpg", address))
+        #expect(try !blocks("https://ads.example.com/banners", address))
         #expect(try blocks("https://ads.example.com", "ads.example.com"))
+        #expect(try blocks("https://user@ads.example.com/x", "ads.example.com"))
+        #expect(try !blocks("https://ads.example.com:pw@safe.test/", "ads.example.com"))
     }
 
     @Test("직접 막은 주소는 누른 링크와 새 창이라도 묻고, 차단을 끄면 묻지 않는다")
@@ -249,7 +253,7 @@ struct AdBlockRulesTests {
             )
         }
         #expect(decide() == .ask)
-        #expect(decide(following: true) == .allow)
+        #expect(decide(following: true) == .ask)
         #expect(decide(blocks: false) == .allow)
         #expect(WebNavigationRule.newWindow(from: ad, to: ad, blocksAds: true, isBlockedByHand: true) == .ask)
     }
