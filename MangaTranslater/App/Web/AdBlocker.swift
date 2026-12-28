@@ -81,11 +81,15 @@ final class AdBlocker {
     }
 
     /// 화면에서 눌러 지운 광고를 다음에도 숨긴다.
-    func hide(host: String, selector: String) async -> HideResult {
+    /// - Parameter isWanted: 규칙을 만든 뒤 다시 묻는다. false 면 저장하지 않는다.
+    func hide(
+        host: String, selector: String, isWanted: @escaping @MainActor () -> Bool = { true }
+    ) async -> HideResult {
         guard let entry = AdBlockRules.hiddenEntry(host: host, selector: selector) else { return .failed }
         await waitForEdits()
         if customAddresses.contains(entry) { return .alreadyHidden }
-        return await edit { $0.contains(entry) ? $0 : $0 + [entry] } ? .added(entry) : .failed
+        let isAdded = await edit(isWanted: isWanted) { $0.contains(entry) ? $0 : $0 + [entry] }
+        return isAdded ? .added(entry) : .failed
     }
 
     /// - Returns: 규칙을 다시 만들지 못해 그대로 남았으면 false.
@@ -98,7 +102,10 @@ final class AdBlocker {
     func waitForEdits() async { _ = await lastEdit?.value }
 
     /// 한 번에 하나씩 처리한다. 규칙을 만들지 못하면 목록과 이전 규칙을 그대로 둔다.
-    private func edit(_ change: @escaping @MainActor ([String]) -> [String]) async -> Bool {
+    private func edit(
+        isWanted: @escaping @MainActor () -> Bool = { true },
+        _ change: @escaping @MainActor ([String]) -> [String]
+    ) async -> Bool {
         let previous = lastEdit
         let task = Task { @MainActor () -> Bool in
             _ = await previous?.value
@@ -109,6 +116,7 @@ final class AdBlocker {
                 list = await Self.compile(AdBlockRules.custom(addresses), identifier: Self.customIdentifier)
                 if list == nil { return false }
             }
+            guard isWanted() else { return false }
             customList = list
             if addresses != customAddresses {
                 customAddresses = addresses

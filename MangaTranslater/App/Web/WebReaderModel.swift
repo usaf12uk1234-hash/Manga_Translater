@@ -266,6 +266,7 @@ final class WebReaderModel: NSObject {
     func setBlocksAds(_ isOn: Bool) {
         blocksAds = isOn
         UserDefaults.standard.set(isOn, forKey: Key.blocksAds)
+        if !isOn { stopPickingAds() }
         applyAdBlocking()
         if webView.url != nil { webView.reload() }
     }
@@ -305,7 +306,7 @@ final class WebReaderModel: NSObject {
             if let picked = answer as? [String: Any] {
                 result = .failed
                 if let host = picked["host"] as? String, let selector = picked["selector"] as? String {
-                    result = await adBlocker.hide(host: host, selector: selector)
+                    result = await adBlocker.hide(host: host, selector: selector) { [weak self] in self?.pickingID == id }
                 }
             }
             guard pickingID == id else { return }

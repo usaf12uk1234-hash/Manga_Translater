@@ -318,6 +318,10 @@ struct AdBlockRulesTests {
         #expect(await blocker.hide(host: "a.test", selector: selector) == .alreadyHidden)
         #expect(await blocker.hide(host: "a.test", selector: "") == .failed)
         #expect(await blocker.hide(host: "a.test", selector: "a[href*=\"//ads.test\"], iframe[src*=\"//ads.test\"]") != .failed)
+        // 규칙을 만드는 사이 페이지가 바뀌면 저장하지 않는다.
+        let before = blocker.customAddresses
+        #expect(await blocker.hide(host: "b.test", selector: selector, isWanted: { false }) == .failed)
+        #expect(blocker.customAddresses == before)
         #expect(blocker.ruleLists.count == 1)
         for entry in blocker.customAddresses { await blocker.unblock(entry) }
         #expect(blocker.ruleLists.isEmpty)

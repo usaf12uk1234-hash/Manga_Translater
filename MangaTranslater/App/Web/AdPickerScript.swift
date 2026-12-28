@@ -33,6 +33,20 @@ enum AdPickerScript {
     const target = document.elementFromPoint(left, top);
     if (isRoot(target)) return null;
 
+    // popup, banner 는 만화 창이나 표지의 이름으로도 쓰여 넣지 않는다.
+    // 숫자가 길게 든 이름은 열 때마다 바뀌는 경우가 많다.
+    const isStable = name => name.length < 60 && !/\d{3,}/.test(name);
+    const adWords = new Set(['ad', 'ads', 'adv', 'advert', 'advertisement', 'advertising', 'adsense', 'adsbygoogle',
+      'adbox', 'adwrap', 'adarea', 'sponsor', 'sponsored']);
+    const isAdName = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)
+      .some(word => adWords.has(word));
+
+    const stableNames = item => [item.id, ...[...item.classList].filter(isStable).slice(0, 4)]
+      .filter(name => name && isStable(name));
+    // 여러 내용이 든 상자의 빈 곳을 눌렀으면, 광고 상자가 아닌 한 만화까지 숨길 수 있다.
+    if (!stableNames(target).some(isAdName) && target.localName !== 'dialog'
+        && [...target.childNodes].filter(isShown).length > 1) return null;
+
     // 광고를 감싼 빈 상자까지 고른다. 다른 내용이 함께 든 상자로는 올라가지 않는다.
     let node = target;
     for (;;) {
@@ -44,18 +58,9 @@ enum AdPickerScript {
       node = parent;
     }
 
-    // popup, banner 는 만화 창이나 표지의 이름으로도 쓰여 넣지 않는다.
-    // 숫자가 길게 든 이름은 열 때마다 바뀌는 경우가 많다.
-    const isStable = name => name.length < 60 && !/\d{3,}/.test(name);
-    const adWords = new Set(['ad', 'ads', 'adv', 'advert', 'advertisement', 'advertising', 'adsense', 'adsbygoogle',
-      'adbox', 'adwrap', 'adarea', 'sponsor', 'sponsored']);
-    const isAdName = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)
-      .some(word => adWords.has(word));
-
     // 이름에 광고라고 적힌 상자: 그 자리의 상자를 가리킨다. 광고라고 적힌 이름은 선택자에 꼭 남긴다.
     const byName = () => {
-      const ownNames = [node.id, ...[...node.classList].filter(isStable).slice(0, 4)].filter(name => name && isStable(name));
-      if (!ownNames.some(isAdName)) return '';
+      if (!stableNames(node).some(isAdName)) return '';
       const parts = [];
       let current = node;
       for (; !isRoot(current); current = current.parentElement) {
@@ -95,11 +100,18 @@ enum AdPickerScript {
       let url;
       try { url = new URL(raw, document.baseURI); } catch (e) { return ''; }
       if (site(url.hostname) === site(location.hostname)) return '';
+      // 만화 그림에도 같은 광고 링크를 걸어 두는 사이트가 있다. 더 큰 것이나 덜 받은 그림이 함께 걸리면 쓰지 않는다.
+      const size = Math.max(area(link), area(target));
+      const isSafe = selector => [...document.querySelectorAll(selector)].every(other => other === link
+        || ([other, ...other.querySelectorAll('*')].every(item => area(item) <= size * 1.5)
+          && [...other.querySelectorAll('img')].every(image => image.complete)));
       const start = raw.match(/^(?:https?:)?\/\/([^\/?#]+)\//i);
       if (start && start[1] === url.hostname && isAdName(url.hostname)) {
-        return link.localName + '[' + name + '^="' + start[0] + '"]';
+        const whole = link.localName + '[' + name + '^="' + start[0] + '"]';
+        if (isSafe(whole)) return whole;
       }
-      return link.localName + '[' + name + '="' + raw.replace(/["\\]/g, '\\$&') + '"]';
+      const exact = link.localName + '[' + name + '="' + raw.replace(/["\\]/g, '\\$&') + '"]';
+      return isSafe(exact) ? exact : '';
     };
 
     const modal = [...document.querySelectorAll('dialog[open]')]
@@ -118,11 +130,13 @@ enum AdPickerScript {
 
     /// 마지막에 숨긴 것을 다시 보인다.
     static let undo = #"""
-    const last = (window.__adPickHidden || []).pop();
-    if (!last) return true;
-    const [node, value, priority, modal] = last;
+    const hidden = window.__adPickHidden || [];
+    if (hidden.length === 0) return true;
+    const [node, value, priority, modal] = hidden[hidden.length - 1];
     if (value) node.style.setProperty('display', value, priority); else node.style.removeProperty('display');
     if (modal && modal.isConnected && !modal.open) modal.showModal();
+    // 되돌리다 실패하면 남겨 두어 다시 되돌릴 수 있게 한다.
+    hidden.pop();
     return true;
     """#
 }
