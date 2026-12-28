@@ -96,6 +96,8 @@ struct WebReaderRulesTests {
         ("https://a.example/cb?access_token=x&no=1", "https://a.example/cb"),
         ("https://user:pw@a.example/1", "https://a.example/1"),
         ("https://a.example/1?api-key=x", "https://a.example/1"),
+        ("https://a.example/1?auth_code=x", "https://a.example/1"),
+        ("https://a.example/1?authorization=x", "https://a.example/1"),
         ("https://a.example/1?next=https://b.example/?t=1", "https://a.example/1"),
         ("https://a.example/1?author=kim", "https://a.example/1?author=kim"),
     ])

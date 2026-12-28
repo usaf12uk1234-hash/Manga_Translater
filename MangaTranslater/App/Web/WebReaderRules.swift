@@ -121,12 +121,14 @@ enum WebAddress {
             "token", "oauth", "session", "passw", "secret", "signature", "apikey", "accesskey", "credential", "assertion",
         ]
         let names: Set<String> = [
-            "auth", "authorization", "authkey", "key", "code", "sid", "sig", "pwd", "ticket", "jwt", "otp", "state", "sso",
+            "authorization", "key", "code", "sid", "sig", "pwd", "ticket", "jwt", "otp", "state", "sso",
             "refresh",
         ]
         let isPrivate = (parts.queryItems ?? []).contains { item in
             let name = item.name.lowercased().filter { $0.isLetter || $0.isNumber }
             // 값 안에 다른 주소가 통째로 들어 있으면 그 안의 로그인 정보까지는 알 수 없다.
+            // auth_code, authId 등은 빼되 작가(author)는 남긴다.
+            if name.hasPrefix("auth"), !name.hasPrefix("author") { return true }
             return names.contains(name) || words.contains { name.contains($0) } || item.value?.contains("://") == true
         }
         if isPrivate { parts.query = nil }

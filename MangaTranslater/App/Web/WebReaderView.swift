@@ -32,7 +32,7 @@ struct WebReaderView: View {
             isOnScreen = true
             let model = self.model ?? environment.makeWebReaderModel()
             self.model = model
-            Task { await model.appear() }
+            Task { if isOnScreen { await model.appear() } }
         }
         .onDisappear {
             isOnScreen = false
