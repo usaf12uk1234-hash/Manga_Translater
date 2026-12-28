@@ -109,6 +109,7 @@ struct WebReaderRulesTests {
         ("https://a.example/1?client_auth=x", "https://a.example/1"),
         ("https://a.example/1?authorisation=x", "https://a.example/1"),
         ("https://a.example/1?auth_origin=x", "https://a.example/1"),
+        ("https://a.example/1?next=%2Fcb%3Faccess_token%3Dx", "https://a.example/1"),
         ("https://a.example/1?author_id=3", "https://a.example/1?author_id=3"),
         ("https://a.example/1?authorization_code=x", "https://a.example/1"),
     ])

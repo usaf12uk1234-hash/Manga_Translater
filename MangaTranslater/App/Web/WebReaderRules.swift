@@ -136,7 +136,8 @@ enum WebAddress {
             // 값 안에 다른 주소가 통째로 들어 있으면 그 안의 로그인 정보까지는 알 수 없다.
             // auth_code, client_auth, authorization_code 등은 빼되 작가(author)는 남긴다.
             if name.contains("auth"), !authorNames.contains(name) { return true }
-            return names.contains(name) || words.contains { name.contains($0) } || item.value?.contains("://") == true
+            let holdsAddress = item.value.map { $0.contains("://") || $0.contains("?") || $0.contains("#") } ?? false
+            return names.contains(name) || words.contains { name.contains($0) } || holdsAddress
         }
         if isPrivate { parts.query = nil }
         return parts.string

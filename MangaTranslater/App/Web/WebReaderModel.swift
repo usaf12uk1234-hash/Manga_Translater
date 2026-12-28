@@ -64,6 +64,8 @@ final class WebReaderModel: NSObject {
     @ObservationIgnored private var isFollowingRequest = false
     /// 사용자가 주소창이나 "열기"로 스스로 연 주소. 직접 막은 주소라도 이 이동만은 묻지 않는다.
     @ObservationIgnored private var openedURL: URL?
+    /// 앱이 마지막으로 시작한 이동. 그것에 밀려 취소된 예전 이동의 실패 알림을 가려낸다.
+    @ObservationIgnored private var startedNavigation: WKNavigation?
     /// 주소창에 넣었지만 차단 규칙을 기다리느라 아직 열지 않은 주소.
     @ObservationIgnored private var requestedURL: URL?
     /// 지금 화면에 떠 있는 페이지의 주소. `webView.url` 은 여는 중인 주소를 먼저 보여 주므로 따로 둔다.
@@ -257,7 +259,7 @@ final class WebReaderModel: NSObject {
         guard !isRetired else { return }
         isFollowingRequest = true
         openedURL = url
-        webView.load(URLRequest(url: url))
+        startedNavigation = webView.load(URLRequest(url: url))
     }
 
     /// 막은 사이트라도 사용자가 스스로 열었거나 이미 보고 있으면(새로고침, 같은 사이트 링크) 묻지 않는다.
@@ -543,6 +545,7 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         isFollowingRequest = false
         openedURL = nil
+        startedNavigation = nil
         shownURL = webView.url
         blocked = nil
         translatedCount = 0
@@ -562,7 +565,7 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        report(error)
+        report(error, of: navigation)
     }
 
     func webView(
@@ -570,16 +573,19 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
-        report(error)
+        report(error, of: navigation)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // 메모리가 모자라 페이지가 꺼진 경우. 그대로 두면 빈 화면이 남는다.
         stopWorker()
+        startedNavigation = nil
         webView.reload()
     }
 
-    private func report(_ error: Error) {
+    private func report(_ error: Error, of navigation: WKNavigation?) {
+        if let startedNavigation, navigation !== startedNavigation { return }
+        startedNavigation = nil
         isFollowingRequest = false
         openedURL = nil
         let error = error as NSError
