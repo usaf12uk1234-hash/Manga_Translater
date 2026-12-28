@@ -62,10 +62,10 @@ final class WebReaderModel: NSObject {
     @ObservationIgnored private var isRetired = false
     /// 허락한 이동이 아직 끝나지 않았는지(서버가 다른 주소로 넘기는 중일 수 있다).
     @ObservationIgnored private var isFollowingRequest = false
-    /// 사용자가 주소창이나 "열기"로 스스로 연 사이트. 직접 막은 주소라도 이 이동만은 묻지 않는다.
-    @ObservationIgnored private var openedHost: String?
-    /// 지금 화면에 떠 있는 페이지의 사이트. `webView.url` 은 여는 중인 주소를 먼저 보여 주므로 따로 둔다.
-    @ObservationIgnored private var shownHost: String?
+    /// 사용자가 주소창이나 "열기"로 스스로 연 주소. 직접 막은 주소라도 이 이동만은 묻지 않는다.
+    @ObservationIgnored private var openedURL: URL?
+    /// 지금 화면에 떠 있는 페이지의 주소. `webView.url` 은 여는 중인 주소를 먼저 보여 주므로 따로 둔다.
+    @ObservationIgnored private var shownURL: URL?
     /// 이어서 실패한 횟수. 설정 문제로 모든 그림에서 같은 실패를 되풀이하지 않게 한다.
     @ObservationIgnored private var failuresInRow = 0
     @ObservationIgnored private var appliedSettings = ""
@@ -239,14 +239,18 @@ final class WebReaderModel: NSObject {
     private func load(_ url: URL) {
         guard !isRetired else { return }
         isFollowingRequest = true
-        openedHost = url.host?.lowercased()
+        openedURL = url
         webView.load(URLRequest(url: url))
     }
 
     /// 막은 사이트라도 사용자가 스스로 열었거나 이미 보고 있으면(새로고침, 같은 사이트 링크) 묻지 않는다.
     private func isBlockedByHand(_ url: URL) -> Bool {
-        let host = url.host?.lowercased()
-        return host != openedHost && host != shownHost && adBlocker.blocksByHand(url)
+        guard adBlocker.blocksByHand(url) else { return false }
+        // 그 주소 자체가 막은 주소일 때만 봐준다. 같은 사이트의 다른 곳을 보고 있었다는 이유로는 봐주지 않는다.
+        return ![openedURL, shownURL].contains { known in
+            guard let known, known.host?.lowercased() == url.host?.lowercased() else { return false }
+            return adBlocker.blocksByHand(known)
+        }
     }
 
     private func applyAdBlocking() {
@@ -523,8 +527,8 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         isFollowingRequest = false
-        openedHost = nil
-        shownHost = webView.url?.host?.lowercased()
+        openedURL = nil
+        shownURL = webView.url
         blocked = nil
         translatedCount = 0
         failuresInRow = 0
@@ -536,7 +540,7 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isFollowingRequest = false
-        openedHost = nil
+        openedURL = nil
         // 뒤로 가기로 되살아난 페이지에는 예전 번역이 남아 있을 수 있다.
         if !translatesImages { Task { await resetPage() } }
         wake()
@@ -562,7 +566,7 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
 
     private func report(_ error: Error) {
         isFollowingRequest = false
-        openedHost = nil
+        openedURL = nil
         let error = error as NSError
         if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
         // 102: 이동을 막았거나 규칙이 막은 경우, 104: 콘텐츠 차단 규칙이 막은 경우.

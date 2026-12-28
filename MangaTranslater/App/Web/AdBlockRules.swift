@@ -53,7 +53,8 @@ enum AdBlockRules {
         if text.hasSuffix("^") { text.removeLast() }
         guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
         guard let url = URL(string: text.contains("://") ? text : "https://" + text), WebAddress.isWeb(url),
-              let host = url.host(percentEncoded: true)?.lowercased(),
+              let fullHost = url.host(percentEncoded: true)?.lowercased(),
+              case let host = fullHost.hasSuffix(".") ? String(fullHost.dropLast()) : fullHost,
               host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty }),
               // "com" 이나 "co.kr" 을 막으면 상관없는 사이트까지 모두 막힌다.
               host.contains("."), !WebAddress.isPublicSuffix(host),

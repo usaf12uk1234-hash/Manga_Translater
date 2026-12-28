@@ -103,6 +103,8 @@ struct WebReaderRulesTests {
         ("https://a.example/1?author=kim", "https://a.example/1?author=kim"),
         ("https://a.example/1?client_auth=x", "https://a.example/1"),
         ("https://a.example/1?authorisation=x", "https://a.example/1"),
+        ("https://a.example/1?auth_origin=x", "https://a.example/1"),
+        ("https://a.example/1?author_id=3", "https://a.example/1?author_id=3"),
         ("https://a.example/1?authorization_code=x", "https://a.example/1"),
     ])
     func storedAddress(input: String, expected: String) throws {
@@ -216,6 +218,7 @@ struct AdBlockRulesTests {
         ("ads.example.com", "ads.example.com"),
         (" https://Ads.Example.com/ ", "ads.example.com"),
         ("||ads.example.com^", "ads.example.com"),
+        ("https://ads.example.com./", "ads.example.com"),
         ("https://ads.example.com/banner/1.js?x=2#y", "ads.example.com/banner/1.js"),
     ])
     func customAddresses(input: String, expected: String) {
