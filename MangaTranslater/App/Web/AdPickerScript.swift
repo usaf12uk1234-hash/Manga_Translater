@@ -114,8 +114,11 @@ enum AdPickerScript {
       return isSafe(exact) ? exact : '';
     };
 
+    // 만화 보는 창 안의 광고를 눌렀을 때 창까지 닫지 않게, 다른 그림이 남아 있으면 광고만 숨긴다.
+    const hasOtherMedia = box => [...box.querySelectorAll('img, iframe, canvas, video')]
+      .some(item => !node.contains(item) && !item.contains(node));
     const modal = [...document.querySelectorAll('dialog[open]')]
-      .find(box => box.matches(':modal') && (box.contains(node) || node.contains(box)));
+      .find(box => box.matches(':modal') && (node.contains(box) || (box.contains(node) && !hasOtherMedia(box))));
     // 창(dialog)은 숨기기만 하면 뒤쪽 화면이 계속 눌리지 않는다. 닫아야 하므로 저장할 수 없다.
     const selector = modal ? '' : (byName() || byLink());
 

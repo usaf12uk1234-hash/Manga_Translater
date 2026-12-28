@@ -59,6 +59,11 @@ struct BlockedAddressList: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(hidden.host)
                                 Text(L("web.pick.entry")).font(.caption).foregroundStyle(.secondary)
+                                // 같은 사이트에서 여러 개를 지웠을 때 구별하기 위한 것.
+                                Text(hidden.selector)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
                             }
                         } else {
                             Text(address).textSelection(.enabled)
