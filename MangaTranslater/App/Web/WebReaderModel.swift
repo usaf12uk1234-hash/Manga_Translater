@@ -136,7 +136,11 @@ final class WebReaderModel: NSObject {
         isLoading = webView.isLoading
         progress = webView.estimatedProgress
         // 페이지가 새로 열지 않고 주소만 바꾼 경우. 여는 중일 때의 주소는 아직 화면에 뜬 것이 아니다.
-        if !webView.isLoading { shownURL = webView.url }
+        // 페이지가 스스로 막은 주소인 척해 허락을 얻지 못하게, 허락 범위가 넓어지는 변경은 따르지 않는다.
+        if !webView.isLoading, let url = webView.url,
+           !AdBlockRules.needsApproval(url, custom: adBlocker.customAddresses, known: [shownURL]) {
+            shownURL = url
+        }
     }
 
     // MARK: - 화면에서 부르는 동작

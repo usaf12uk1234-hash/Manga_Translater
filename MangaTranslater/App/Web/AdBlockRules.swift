@@ -53,7 +53,7 @@ enum AdBlockRules {
         if text.hasSuffix("^") { text.removeLast() }
         guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
         let hasScheme = text.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil
-        guard let url = URL(string: hasScheme ? text : "https://" + text), WebAddress.isWeb(url),
+        guard let url = URL(string: hasScheme ? text : "https://" + text)?.standardized, WebAddress.isWeb(url),
               let fullHost = url.host(percentEncoded: true)?.lowercased(),
               case let host = fullHost.hasSuffix(".") ? String(fullHost.dropLast()) : fullHost,
               host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty }),

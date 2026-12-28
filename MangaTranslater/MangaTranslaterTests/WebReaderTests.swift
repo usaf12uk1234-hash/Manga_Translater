@@ -224,6 +224,7 @@ struct AdBlockRulesTests {
         (" https://Ads.Example.com/ ", "ads.example.com"),
         ("||ads.example.com^", "ads.example.com"),
         ("https://ads.example.com./", "ads.example.com"),
+        ("https://ads.example.com/foo/../banner", "ads.example.com/banner"),
         ("ads.example.com/banner?next=https://other.test", "ads.example.com/banner"),
         ("https://ads.example.com/banner/1.js?x=2#y", "ads.example.com/banner/1.js"),
     ])
