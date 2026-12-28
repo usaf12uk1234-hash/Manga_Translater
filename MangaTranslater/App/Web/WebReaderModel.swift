@@ -135,6 +135,8 @@ final class WebReaderModel: NSObject {
         canGoForward = webView.canGoForward
         isLoading = webView.isLoading
         progress = webView.estimatedProgress
+        // 페이지가 새로 열지 않고 주소만 바꾼 경우. 여는 중일 때의 주소는 아직 화면에 뜬 것이 아니다.
+        if !webView.isLoading { shownURL = webView.url }
     }
 
     // MARK: - 화면에서 부르는 동작
@@ -438,7 +440,10 @@ final class WebReaderModel: NSObject {
     /// 페이지가 받을 때와 비슷한 Referer·브라우저 표시로 받는다. 쿠키는 보던 사이트의 것만 붙는다.
     private func download(_ url: URL, page: URL?) async -> UIImage? {
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-        guard var request = ImageRedirectGuard.prepared(URLRequest(url: url), page: page, cookies: cookies) else {
+        let blocked = blocksAds ? adBlocker.customAddresses : []
+        guard var request = ImageRedirectGuard.prepared(
+            URLRequest(url: url), page: page, cookies: cookies, blocked: blocked
+        ) else {
             return nil
         }
         request.setValue("image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", forHTTPHeaderField: "Accept")
@@ -446,7 +451,7 @@ final class WebReaderModel: NSObject {
             request.setValue(agent, forHTTPHeaderField: "User-Agent")
         }
         guard let (data, response) = try? await imageSession.data(
-                  for: request, delegate: ImageRedirectGuard(page: page, cookies: cookies)
+                  for: request, delegate: ImageRedirectGuard(page: page, cookies: cookies, blocked: blocked)
               ),
               let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
               data.count <= 40 * 1024 * 1024 else { return nil }

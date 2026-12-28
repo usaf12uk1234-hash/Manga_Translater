@@ -148,10 +148,13 @@ final class ImageRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sen
 
     private let page: URL?
     private let cookies: [HTTPCookie]
+    /// 사용자가 직접 막은 주소. 앱이 대신 받는 그림에는 웹 화면의 차단 규칙이 통하지 않는다.
+    private let blocked: [String]
 
-    init(page: URL?, cookies: [HTTPCookie]) {
+    init(page: URL?, cookies: [HTTPCookie], blocked: [String]) {
         self.page = page
         self.cookies = cookies
+        self.blocked = blocked
     }
 
     func urlSession(
@@ -161,12 +164,15 @@ final class ImageRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sen
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        completionHandler(Self.prepared(request, page: page, cookies: cookies))
+        completionHandler(Self.prepared(request, page: page, cookies: cookies, blocked: blocked))
     }
 
     /// 받으면 안 되는 주소면 nil.
-    static func prepared(_ request: URLRequest, page: URL?, cookies: [HTTPCookie]) -> URLRequest? {
-        guard let url = request.url, WebAddress.canFetchImage(page: page, target: url) else { return nil }
+    static func prepared(
+        _ request: URLRequest, page: URL?, cookies: [HTTPCookie], blocked: [String] = []
+    ) -> URLRequest? {
+        guard let url = request.url, WebAddress.canFetchImage(page: page, target: url),
+              !AdBlockRules.matches(url, custom: blocked) else { return nil }
         var request = request
         request.setValue(WebAddress.cookieHeader(cookies, page: page, target: url), forHTTPHeaderField: "Cookie")
         request.setValue(WebAddress.referer(page: page, target: url), forHTTPHeaderField: "Referer")

@@ -87,6 +87,11 @@ struct WebReaderRulesTests {
             let url = try #require(URL(string: address))
             #expect(ImageRedirectGuard.prepared(URLRequest(url: url), page: page, cookies: cookies) == nil, "\(address)")
         }
+        let banner = try #require(URL(string: "https://ads.example.net/1.jpg"))
+        #expect(ImageRedirectGuard.prepared(URLRequest(url: banner), page: page, cookies: []) != nil)
+        #expect(ImageRedirectGuard.prepared(
+            URLRequest(url: banner), page: page, cookies: [], blocked: ["ads.example.net"]
+        ) == nil)
         let nas = try #require(URL(string: "http://192.168.0.10/1.jpg"))
         #expect(WebAddress.canFetchImage(page: URL(string: "http://192.168.0.10/"), target: nas))
         #expect(WebAddress.canFetchImage(page: page, target: try #require(URL(string: "https://cdn1.example.net/1.jpg"))))
@@ -219,6 +224,7 @@ struct AdBlockRulesTests {
         (" https://Ads.Example.com/ ", "ads.example.com"),
         ("||ads.example.com^", "ads.example.com"),
         ("https://ads.example.com./", "ads.example.com"),
+        ("ads.example.com/banner?next=https://other.test", "ads.example.com/banner"),
         ("https://ads.example.com/banner/1.js?x=2#y", "ads.example.com/banner/1.js"),
     ])
     func customAddresses(input: String, expected: String) {
