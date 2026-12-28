@@ -23,7 +23,9 @@ enum AdPickerScript {
     // 상자 자신은 크기가 없어도(display: contents 등) 안의 것이 보일 수 있다.
     const isShown = child => {
       if (child.nodeType !== 1) return child.nodeType === 3 && child.data.trim() !== '';
-      if ([child, ...child.querySelectorAll('*')].some(item => area(item) > 0)) return true;
+      // 아직 덜 받은 그림은 크기가 0이다.
+      if ([child, ...child.querySelectorAll('*')]
+        .some(item => area(item) > 0 || item.matches('img, iframe, canvas, video'))) return true;
       const range = document.createRange();
       range.selectNodeContents(child);
       return [...range.getClientRects()].some(box => box.width * box.height > 0);
@@ -42,11 +44,11 @@ enum AdPickerScript {
       node = parent;
     }
 
-    // popup 은 만화 보는 창의 이름으로도 쓰여 넣지 않는다.
+    // popup, banner 는 만화 창이나 표지의 이름으로도 쓰여 넣지 않는다.
     // 숫자가 길게 든 이름은 열 때마다 바뀌는 경우가 많다.
     const isStable = name => name.length < 60 && !/\d{3,}/.test(name);
     const adWords = new Set(['ad', 'ads', 'adv', 'advert', 'advertisement', 'advertising', 'adsense', 'adsbygoogle',
-      'adbox', 'adwrap', 'adarea', 'banner', 'banners', 'sponsor', 'sponsored']);
+      'adbox', 'adwrap', 'adarea', 'sponsor', 'sponsored']);
     const isAdName = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)
       .some(word => adWords.has(word));
 
@@ -76,33 +78,28 @@ enum AdPickerScript {
       return matches.length === 1 && matches[0] === node ? selector : '';
     };
 
-    // 다른 사이트로 가는 링크나 다른 사이트의 창: 상자가 아니라 똑같은 주소의 링크만 가리킨다.
+    // 누른 자리의 링크나 창이 다른 사이트의 것일 때: 상자가 아니라 똑같은 주소의 링크만 가리킨다.
     // 만화 그림을 두는 사이트일 수도 있어, 사이트 이름에 광고라고 적혀 있을 때만 그 사이트 전체를 가리킨다.
     const byLink = () => {
       const site = host => host.split('.').slice(-2).join('.');
-      const found = new Set();
-      const inside = [node, ...node.querySelectorAll('a[href], iframe[src]')];
-      // 감싼 링크는 고른 것 말고 다른 내용이 없을 때만 쓴다.
-      const around = node.closest('a[href]');
-      let isAlone = !!around;
-      for (let item = node; isAlone && item !== around; item = item.parentElement) {
-        isAlone = ![...item.parentElement.childNodes].some(child => child !== item && isShown(child));
+      const link = target.closest('a[href], iframe[src]');
+      if (!link) return '';
+      // 링크 안에 누른 것 말고 다른 내용이 있으면 함께 숨겨지므로 쓰지 않는다.
+      for (let item = target; item !== link; item = item.parentElement) {
+        if ([...item.parentElement.childNodes].some(child => child !== item && isShown(child))) return '';
       }
-      for (const item of isAlone ? [around, ...inside] : inside) {
-        const name = { a: 'href', iframe: 'src' }[item.localName];
-        if (!name || !item.getAttribute(name)) continue;
-        let url;
-        try { url = new URL(item.getAttribute(name), document.baseURI); } catch (e) { continue; }
-        if (!/^https?:$/.test(url.protocol) || !/^[a-z0-9.-]+$/.test(url.hostname)) continue;
-        if (site(url.hostname) === site(location.hostname)) continue;
-        const raw = item.getAttribute(name);
-        const start = raw.match(/^(?:https?:)?\/\/([^\/?#]+)\//i);
-        if (start && start[1] === url.hostname && isAdName(url.hostname)) {
-          found.add(item.localName + '[' + name + '^="' + start[0] + '"]');
-        }
-        else if (!/[\n\r\f]/.test(raw)) found.add(item.localName + '[' + name + '="' + raw.replace(/["\\]/g, '\\$&') + '"]');
+      const name = link.localName === 'a' ? 'href' : 'src';
+      const raw = link.getAttribute(name);
+      // 사이트 이름이 없는 주소는 다른 쪽에서 다른 곳을 가리킬 수 있다.
+      if (!/^(https?:)?\/\//i.test(raw) || /[\n\r\f]/.test(raw)) return '';
+      let url;
+      try { url = new URL(raw, document.baseURI); } catch (e) { return ''; }
+      if (site(url.hostname) === site(location.hostname)) return '';
+      const start = raw.match(/^(?:https?:)?\/\/([^\/?#]+)\//i);
+      if (start && start[1] === url.hostname && isAdName(url.hostname)) {
+        return link.localName + '[' + name + '^="' + start[0] + '"]';
       }
-      return found.size > 0 && found.size <= 3 ? [...found].join(', ') : '';
+      return link.localName + '[' + name + '="' + raw.replace(/["\\]/g, '\\$&') + '"]';
     };
 
     const modal = [...document.querySelectorAll('dialog[open]')]

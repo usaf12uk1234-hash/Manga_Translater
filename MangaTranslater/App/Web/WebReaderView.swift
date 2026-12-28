@@ -175,7 +175,9 @@ struct WebReaderView: View {
             Button(L("web.pick.undo")) { model.undoPickedAd() }
                 .font(.caption)
                 .disabled(model.pickedAds.isEmpty || model.isHandlingPick)
-            Button(L("web.pick.done")) { model.stopPickingAds() }.font(.caption.bold())
+            Button(L("web.pick.done")) { model.stopPickingAds() }
+                .font(.caption.bold())
+                .disabled(model.isHandlingPick)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
