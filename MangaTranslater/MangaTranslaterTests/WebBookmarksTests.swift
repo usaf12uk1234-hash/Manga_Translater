@@ -57,8 +57,10 @@ struct WebBookmarksTests {
             bookmarks.toggle(Self.url("https://a.test/#/chapter/1"), title: "1")
             bookmarks.toggle(Self.url("https://a.test/#/chapter/2"), title: "2")
             #expect(bookmarks.items.map(\.address) == ["https://a.test/#/chapter/2", "https://a.test/#/chapter/1"])
-            bookmarks.toggle(Self.url("https://b.test/#/in?token=abc"), title: "b")
-            #expect(bookmarks.items.first?.address == "https://b.test/")
+            bookmarks.toggle(Self.url("https://b.test/#/in/3?token=abc"), title: "b")
+            #expect(bookmarks.items.first?.address == "https://b.test/#/in/3")
+            bookmarks.toggle(Self.url("https://c.test/#/token=abc"), title: "c")
+            #expect(bookmarks.items.first?.address == "https://c.test/")
         }
     }
 

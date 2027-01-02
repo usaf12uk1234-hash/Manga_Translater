@@ -430,6 +430,8 @@ final class WebReaderModel: NSObject {
                     return
                 }
                 output = try await translate(image, page: page)
+                // 멈춘 뒤에는 새 작업이 hasFallbackPart 를 바꿨을 수 있다.
+                try Task.checkCancellation()
                 // blob: 주소는 페이지마다 새로 생기므로 보관해도 다시 쓰이지 않는다.
                 if let output, !hasFallbackPart, origin != nil, address.hasPrefix("http") {
                     cache.setObject(output as NSData, forKey: cacheKey, cost: output.count)

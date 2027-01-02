@@ -67,13 +67,12 @@ final class WebBookmarks {
         save()
     }
 
-    /// `#` 뒤로 화를 구분하는 사이트(`#/chapter/2`)만 그 부분을 남긴다. 값이 든 것은 로그인 정보일 수 있어 뺀다.
+    /// `#` 뒤로 화를 구분하는 사이트(`#/chapter/2`)만 그 부분을 남긴다. `?` 뒤와 값이 든 것은 로그인 정보일 수 있어 뺀다.
     private static func address(of url: URL) -> String? {
         guard let base = WebAddress.storable(url) else { return nil }
-        guard let route = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment,
-              route.hasPrefix("/") || route.hasPrefix("!/"), !route.contains("="), !route.contains("?") else {
-            return base
-        }
+        let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment ?? ""
+        let route = fragment.prefix { $0 != "?" }
+        guard route.hasPrefix("/") || route.hasPrefix("!/"), !route.contains("=") else { return base }
         return base + "#" + route
     }
 
