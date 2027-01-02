@@ -147,7 +147,9 @@ extension AppSettings {
             // 예전 iOS 에서는 설정과 상관없이 같은 모델을 쓴다.
             if #available(iOS 26.4, *), usesHighQualityOnDevice { return "high" }
             return ""
-        case .bringYourOwnKey: return deepSeekBaseURL + "#" + deepSeekModel
+        case .bringYourOwnKey:
+            let address = deepSeekBaseURL.hasSuffix("/") ? String(deepSeekBaseURL.dropLast()) : deepSeekBaseURL
+            return address + "#" + deepSeekModel
         case .cloudService: return ""
         }
     }

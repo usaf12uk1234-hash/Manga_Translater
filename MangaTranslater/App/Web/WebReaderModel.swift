@@ -645,6 +645,8 @@ extension WebReaderModel: WKNavigationDelegate, WKUIDelegate {
         blocked = nil
         translatedCount = 0
         failuresInRow = 0
+        // 같은 주소에서 다른 작품이 열릴 수 있다.
+        recentDialogue = []
         reloadsAfterPicking = false
         stopPickingAds()
         stopWorker()
