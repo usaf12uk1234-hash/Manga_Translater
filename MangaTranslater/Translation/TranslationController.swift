@@ -373,6 +373,7 @@ final class TranslationController {
                 lines, detectedSource: detectedSource, previous: previousDialogue(job)
             )
             try Task.checkCancellation()
+            let isFallback = pipeline.lastUsedFallback
             if appleBridge.takeFallbackNotice() { failureMessage = L("translation.onDevice.fellBack") }
             let translatedAt = Date()
             stage = .rendering
@@ -382,7 +383,8 @@ final class TranslationController {
             try Task.checkCancellation()
             // 처리하는 사이 언어·엔진을 바꿨으면 어느 설정의 결과인지 알 수 없으므로 저장하지 않는다.
             guard key == makeKey(job.manga, job.chapterID, job.page) else { throw CancellationError() }
-            store.store(image: rendered, lines: translatedLines, for: key)
+            // 기존 방식으로 대신 번역한 쪽은 이번에만 보여 준다.
+            if !isFallback { store.store(image: rendered, lines: translatedLines, for: key) }
             cacheProbe[key] = true
             putMemory(rendered, for: key)
             completedCount += 1

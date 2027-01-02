@@ -87,6 +87,8 @@ final class WebReaderModel: NSObject {
     /// 최근에 번역한 대사와 그것이 있던 페이지. 다음 그림의 말투·이름을 맞추는 데 쓴다.
     @ObservationIgnored private var recentDialogue: [DialoguePair] = []
     @ObservationIgnored private var dialoguePage: URL?
+    /// 지금 그림에 기존 방식으로 대신 번역한 부분이 있는지.
+    @ObservationIgnored private var hasFallbackPart = false
     @ObservationIgnored private let cache = NSCache<NSString, NSData>()
     @ObservationIgnored private let imageSession: URLSession
 
@@ -429,7 +431,7 @@ final class WebReaderModel: NSObject {
                 }
                 output = try await translate(image, page: page)
                 // blob: 주소는 페이지마다 새로 생기므로 보관해도 다시 쓰이지 않는다.
-                if let output, origin != nil, address.hasPrefix("http") {
+                if let output, !hasFallbackPart, origin != nil, address.hasPrefix("http") {
                     cache.setObject(output as NSData, forKey: cacheKey, cost: output.count)
                 }
             }
@@ -461,6 +463,7 @@ final class WebReaderModel: NSObject {
         // 주소만으로는 같은 작품인지 알 수 없으므로 같은 페이지 안에서만 이어 준다.
         if page == nil || dialoguePage != page { recentDialogue = [] }
         dialoguePage = page
+        hasFallbackPart = false
         guard let source = Self.upright(image) else { throw TranslationError.imageUnavailable }
         let site = WebAddress.site(of: webView.url) ?? ""
         let ranges = await Task.detached(priority: .userInitiated) { LongImageSlicer.ranges(of: source) }.value
@@ -487,6 +490,7 @@ final class WebReaderModel: NSObject {
                 lines, detectedSource: language, previous: recentDialogue
             )
             try Task.checkCancellation()
+            if pipeline.lastUsedFallback { hasFallbackPart = true }
             if pipeline.appleBridge.takeFallbackNotice() { message = L("translation.onDevice.fellBack") }
             recentDialogue += translated.map { DialoguePair(source: $0.source, translated: $0.translated) }
             recentDialogue = Array(recentDialogue.suffix(TranslationContext.maximumPairs))

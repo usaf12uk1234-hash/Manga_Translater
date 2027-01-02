@@ -56,6 +56,7 @@ struct TranslationQualityTests {
             }
             #expect(try served.result.get() == ["a!"])
             #expect(served.calls == 2)
+            #expect(bridge.lastUsedFallback)
             #expect(bridge.takeFallbackNotice() == (round == 0))
         }
     }
@@ -74,6 +75,12 @@ struct TranslationQualityTests {
             calls.append(served.calls)
         }
         #expect(calls == [2, 2, 2, 1])
+        #expect(bridge.lastUsedFallback)
+
+        // 다른 언어로 바꾸면 고품질을 다시 시도한다.
+        let other = Task { try await bridge.translatePreferringHighQuality(["a"], source: .auto, target: .english) }
+        _ = await Self.serve(bridge, until: other) { _, texts in texts }
+        #expect(!bridge.lastUsedFallback)
     }
 
     @Test("취소는 실패로 보지 않고 다시 번역하지도 않는다")

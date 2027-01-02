@@ -50,6 +50,18 @@ struct WebBookmarksTests {
         }
     }
 
+    @Test("# 뒤로 화를 구분하는 사이트는 화마다 따로 저장한다")
+    func keepsHashRoutes() throws {
+        try Self.withDefaults { defaults in
+            let bookmarks = WebBookmarks(defaults: defaults)
+            bookmarks.toggle(Self.url("https://a.test/#/chapter/1"), title: "1")
+            bookmarks.toggle(Self.url("https://a.test/#/chapter/2"), title: "2")
+            #expect(bookmarks.items.map(\.address) == ["https://a.test/#/chapter/2", "https://a.test/#/chapter/1"])
+            bookmarks.toggle(Self.url("https://b.test/#/in?token=abc"), title: "b")
+            #expect(bookmarks.items.first?.address == "https://b.test/")
+        }
+    }
+
     @Test("이름 바꾸기·순서 바꾸기·지우기")
     func edit() throws {
         try Self.withDefaults { defaults in

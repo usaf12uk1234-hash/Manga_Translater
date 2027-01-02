@@ -21,6 +21,11 @@ struct PageTranslationPipeline {
     /// 말풍선을 만화 전용 모델로 다시 읽는다. nil 이면 Vision 글자를 그대로 쓴다.
     let bubbleReader: BubbleTextReading?
 
+    /// 방금 번역이 고품질 대신 기존 방식으로 된 것인지. 다음에 다시 시도하도록 저장하지 않는다.
+    var lastUsedFallback: Bool {
+        settings.translationBackend == .appleOnDevice && appleBridge.lastUsedFallback
+    }
+
     /// 글자 위치와 내용. Vision 은 CPU 를 오래 쓰므로 주 스레드 밖에서 돌린다.
     func recognize(
         _ cgImage: CGImage,

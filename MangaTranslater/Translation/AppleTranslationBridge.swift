@@ -45,6 +45,9 @@ final class AppleTranslationBridge {
 
     /// 고품질 방식이 이어서 실패한 횟수. 쪽마다 실패를 기다리지 않도록 몇 번 뒤에는 쓰지 않는다.
     @ObservationIgnored private var highQualityFailures = 0
+    @ObservationIgnored private var highQualityLanguages: [TranslationLanguage] = []
+    /// 마지막 번역이 고품질 대신 기존 방식으로 된 것인지. 그런 결과를 고품질로 저장하지 않기 위함.
+    @ObservationIgnored private(set) var lastUsedFallback = false
     @ObservationIgnored private var hasFallbackNotice = false
     @ObservationIgnored private var hasShownFallbackNotice = false
     private static let maximumHighQualityFailures = 3
@@ -63,8 +66,15 @@ final class AppleTranslationBridge {
         source: TranslationLanguage,
         target: TranslationLanguage
     ) async throws -> [String] {
-        guard Self.supportsHighQuality, highQualityFailures < Self.maximumHighQualityFailures else {
-            return try await translate(texts, source: source, target: target)
+        guard Self.supportsHighQuality else { return try await translate(texts, source: source, target: target) }
+        if highQualityLanguages != [source, target] {
+            highQualityLanguages = [source, target]
+            highQualityFailures = 0
+        }
+        guard highQualityFailures < Self.maximumHighQualityFailures else {
+            let result = try await translate(texts, source: source, target: target)
+            lastUsedFallback = true
+            return result
         }
         do {
             let result = try await translate(texts, source: source, target: target, highQuality: true)
@@ -76,6 +86,7 @@ final class AppleTranslationBridge {
             diag("애플 번역: 고품질 실패, 기존 방식으로 다시 —— \(error)")
             highQualityFailures += 1
             let result = try await translate(texts, source: source, target: target)
+            lastUsedFallback = true
             if !hasShownFallbackNotice { hasFallbackNotice = true }
             return result
         }
@@ -98,6 +109,7 @@ final class AppleTranslationBridge {
     ) async throws -> [String] {
         guard !texts.isEmpty else { return [] }
         guard active == nil else { throw TranslationError.cancelled }
+        lastUsedFallback = false
         let sourceLanguage = Self.localeLanguage(for: source)
         let targetLanguage = Locale.Language(identifier: target.rawValue)
         return try await withCheckedThrowingContinuation { cont in
