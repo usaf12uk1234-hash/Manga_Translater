@@ -29,6 +29,9 @@ struct TranslationSettingsView: View {
     @State private var sampledBackground: Bool
     @State private var showOriginalText: Bool
     @State private var fontScale: Double
+    @State private var highQuality: Bool
+    @State private var highQualityStatus: AppleTranslationBridge.HighQualityStatus?
+    @State private var glossary: String
     @State private var statusMessage: String?
     @State private var cacheSize: String
     /// 「清空译文缓存」的二次确认（它是唯一会浪费钱的清理动作）。
@@ -46,6 +49,8 @@ struct TranslationSettingsView: View {
         _sampledBackground = State(initialValue: settings.translationUsesSampledBackground)
         _showOriginalText = State(initialValue: settings.translationShowsOriginalText)
         _fontScale = State(initialValue: settings.fontScale)
+        _highQuality = State(initialValue: settings.usesHighQualityOnDevice)
+        _glossary = State(initialValue: settings.translationGlossary)
         _cacheSize = State(initialValue: "")
     }
 
@@ -184,6 +189,22 @@ struct TranslationSettingsView: View {
                 get: { apiKey },
                 set: { apiKey = $0; SecureValueStore.set($0, forKey: SecureValueStore.Key.translationAPIKey) }
             ))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("translation.settings.glossary"))
+                TextField(L("translation.settings.glossaryExample"), text: Binding(
+                    get: { glossary },
+                    set: {
+                        glossary = String($0.prefix(AppSettings.maximumGlossaryLength))
+                        settings.translationGlossary = glossary
+                    }
+                ), axis: .vertical)
+                .lineLimit(2...8)
+                .autocorrectionDisabled()
+                Text(L("translation.settings.glossaryFooter"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         } header: {
             Text(L("translation.settings.byok"))
         } footer: {
@@ -229,10 +250,34 @@ struct TranslationSettingsView: View {
             Text(L("translation.settings.onDeviceDetail"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+
+            Toggle(L("translation.settings.highQuality"), isOn: Binding(
+                get: { highQuality },
+                set: { highQuality = $0; settings.usesHighQualityOnDevice = $0 }
+            ))
+            .task(id: [source, target]) {
+                highQualityStatus = nil
+                let status = await AppleTranslationBridge.highQualityStatus(source: source, target: target)
+                if !Task.isCancelled { highQualityStatus = status }
+            }
+            if let highQualityStatus {
+                Text(label(for: highQualityStatus))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         } header: {
             Text(L("translation.settings.onDevice"))
         } footer: {
             Text(L("translation.settings.onDeviceFooter"))
+        }
+    }
+
+    private func label(for status: AppleTranslationBridge.HighQualityStatus) -> String {
+        switch status {
+        case .ready: return L("translation.settings.highQuality.ready")
+        case .needsDownload: return L("translation.settings.highQuality.download")
+        case .unsupported: return L("translation.settings.highQuality.unsupported")
+        case .needsNewerSystem: return L("translation.settings.highQuality.oldSystem")
         }
     }
 

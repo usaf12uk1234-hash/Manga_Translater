@@ -17,6 +17,7 @@
 //  因此长度不符一律抛 `countMismatch` 而不是尽力对齐。
 //
 //  수정(2026-12, 원본 aca5576 대비): 시간 초과 오류 timedOut 추가.
+//  앞 대사·이름표 함께 보내기, 한국어 전용 지시문, 서비스별 "생각" 끄기.
 //
 
 import Foundation
@@ -95,6 +96,25 @@ protocol MangaTranslator: Sendable {
         source: TranslationLanguage,
         target: TranslationLanguage
     ) async throws -> [String]
+
+    /// 앞 대사와 이름표를 참고해 번역한다. 지원하지 않는 방식은 참고 자료를 무시한다.
+    func translate(
+        _ texts: [String],
+        source: TranslationLanguage,
+        target: TranslationLanguage,
+        context: TranslationContext
+    ) async throws -> [String]
+}
+
+extension MangaTranslator {
+    func translate(
+        _ texts: [String],
+        source: TranslationLanguage,
+        target: TranslationLanguage,
+        context: TranslationContext
+    ) async throws -> [String] {
+        try await translate(texts, source: source, target: target)
+    }
 }
 
 // MARK: - 分块
@@ -173,15 +193,28 @@ struct DeepSeekTranslator: MangaTranslator {
         source: TranslationLanguage,
         target: TranslationLanguage
     ) async throws -> [String] {
+        try await translate(texts, source: source, target: target, context: TranslationContext())
+    }
+
+    func translate(
+        _ texts: [String],
+        source: TranslationLanguage,
+        target: TranslationLanguage,
+        context: TranslationContext
+    ) async throws -> [String] {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw TranslationError.missingAPIKey }
         guard !texts.isEmpty else { return [] }
 
         var results: [String] = []
         results.reserveCapacity(texts.count)
+        var context = context
         for chunk in Self.chunks(of: texts, size: chunkSize) {
-            let translated = try await translateChunk(chunk, source: source, target: target, key: key)
+            let translated = try await translateChunk(
+                chunk, source: source, target: target, context: context, key: key
+            )
             results.append(contentsOf: translated)
+            context.previous += zip(chunk, translated).map { DialoguePair(source: $0, translated: $1) }
         }
         guard results.count == texts.count else {
             throw TranslationError.countMismatch(expected: texts.count, got: results.count)
@@ -200,6 +233,7 @@ struct DeepSeekTranslator: MangaTranslator {
         _ texts: [String],
         source: TranslationLanguage,
         target: TranslationLanguage,
+        context: TranslationContext,
         key: String
     ) async throws -> [String] {
         let trimmed = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
@@ -218,18 +252,32 @@ struct DeepSeekTranslator: MangaTranslator {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
 
-        let payload = ChatRequest(
+        let options = ChatOptions.recommended(forHost: url.host)
+        var payload = ChatRequest(
             model: model,
             messages: [
-                ChatMessage(role: "system", content: Self.systemPrompt(source: source, target: target)),
+                ChatMessage(role: "system", content: Self.systemPrompt(source: source, target: target, context: context)),
                 ChatMessage(role: "user", content: Self.userPrompt(texts: texts)),
             ],
-            temperature: 1.1,
-            stream: false
+            stream: false,
+            temperature: options.temperature,
+            reasoning_effort: options.reasoningEffort,
+            thinking: options.disablesThinking ? ChatRequest.Thinking(type: "disabled") : nil
         )
         request.httpBody = try JSONEncoder().encode(payload)
 
-        let content = try await send(request)
+        let content: String
+        do {
+            content = try await send(request)
+        } catch TranslationError.http(status: 400, _) {
+            // 모델마다 받는 옵션이 달라 거절할 수 있다. 꼭 필요한 값만으로 한 번 더 보낸다.
+            try Task.checkCancellation()
+            payload.temperature = nil
+            payload.reasoning_effort = nil
+            payload.thinking = nil
+            request.httpBody = try JSONEncoder().encode(payload)
+            content = try await send(request)
+        }
         return try Self.parseTranslations(content, expected: texts.count)
     }
 
@@ -278,7 +326,55 @@ struct DeepSeekTranslator: MangaTranslator {
 
     // MARK: 提示词
 
-    static func systemPrompt(source: TranslationLanguage, target: TranslationLanguage) -> String {
+    static func systemPrompt(
+        source: TranslationLanguage,
+        target: TranslationLanguage,
+        context: TranslationContext = TranslationContext()
+    ) -> String {
+        let base = target == .korean ? koreanPrompt(source: source) : generalPrompt(source: source, target: target)
+        return base + reference(context)
+    }
+
+    /// 한국어는 높임말과 생략된 주어 때문에 따로 지시한다.
+    private static func koreanPrompt(source: TranslationLanguage) -> String {
+        let hint: String
+        switch source {
+        case .japanese: hint = "일본어"
+        case .english: hint = "영어"
+        case .simplifiedChinese, .traditionalChinese: hint = "중국어"
+        case .korean: hint = "한국어"
+        case .auto: hint = "자동 판단"
+        }
+        return """
+        당신은 만화를 한국어로 옮기는 전문 번역가입니다. 사용자는 JSON 문자열 배열을 보냅니다. \
+        각 항목은 같은 쪽에 있는 말풍선이나 내레이션 하나입니다. 원문 언어: \(hint).
+        규칙:
+        1. JSON 문자열 배열 하나만 출력합니다. 항목 수와 순서는 입력과 똑같이 하고, 합치거나 나누지 않습니다. 설명이나 코드 블록은 쓰지 않습니다.
+        2. 한국 만화책처럼 짧고 자연스러운 입말로 옮깁니다. 직역투를 피하고, 뜻을 더하거나 빼지 않습니다.
+        3. 반말과 존댓말은 원문의 말투와 인물 관계에 맞추고, 같은 인물의 말투를 유지합니다.
+        4. 일본어에서 생략된 주어는 한국어로도 자연스러우면 생략합니다. 누구인지 확실하지 않으면 지어내지 않습니다.
+        5. 이름은 소리 나는 대로 적고 항상 똑같이 씁니다. 의성어·의태어는 한국어 표현으로 바꿉니다.
+        6. 원문은 글자 인식 결과라 오타가 있을 수 있습니다. 문맥으로 분명할 때만 바로잡아 옮깁니다.
+        7. 항목 순서가 실제 읽는 순서와 다를 수 있으니 쪽 전체를 보고 판단합니다.
+        """
+    }
+
+    /// 참고 자료. 번역할 글과 섞이지 않게 지시문 끝에 붙인다.
+    private static func reference(_ context: TranslationContext) -> String {
+        var result = ""
+        let glossary = context.glossary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !glossary.isEmpty {
+            result += "\n\n[Glossary: source=translation. Always use these translations.]\n" + glossary
+        }
+        let previous = context.previous.suffix(TranslationContext.maximumPairs)
+        if !previous.isEmpty, let data = try? JSONEncoder().encode(Array(previous)) {
+            result += "\n\n[Earlier dialogue, for tone and names only. Do not translate or output it.]\n"
+                + String(decoding: data, as: UTF8.self)
+        }
+        return result
+    }
+
+    private static func generalPrompt(source: TranslationLanguage, target: TranslationLanguage) -> String {
         let sourceHint = source.promptName.isEmpty ? L("translation.prompt.autoSource") : source.promptName
         return """
         你是一名资深的漫画本地化译者。用户会给你一个 JSON 字符串数组，每一项是一段漫画对白或旁白。
@@ -347,10 +443,37 @@ private struct ChatMessage: Encodable {
 }
 
 private struct ChatRequest: Encodable {
+    struct Thinking: Encodable { let type: String }
+
     let model: String
     let messages: [ChatMessage]
-    let temperature: Double
     let stream: Bool
+    // 아래는 nil 이면 보내지 않는다.
+    var temperature: Double?
+    var reasoning_effort: String?
+    var thinking: Thinking?
+}
+
+/// 서비스별 옵션. 번역에는 긴 "생각"이 필요 없고 느려지기만 하므로 끄거나 가장 낮춘다.
+struct ChatOptions: Equatable {
+    var temperature: Double?
+    var reasoningEffort: String?
+    var disablesThinking = false
+
+    static func recommended(forHost host: String?) -> ChatOptions {
+        switch host?.lowercased() {
+        case "api.deepseek.com":
+            // 1.3 은 DeepSeek 문서의 번역 권장값.
+            return ChatOptions(temperature: 1.3, disablesThinking: true)
+        case "generativelanguage.googleapis.com":
+            // Gemini 3 부터는 완전히 끌 수 없다.
+            return ChatOptions(reasoningEffort: "minimal")
+        case "api.openai.com":
+            return ChatOptions(reasoningEffort: "none")
+        default:
+            return ChatOptions(temperature: 1.1)
+        }
+    }
 }
 
 private struct ChatResponse: Decodable {

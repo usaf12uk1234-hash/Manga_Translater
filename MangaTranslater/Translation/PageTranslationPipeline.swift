@@ -43,8 +43,13 @@ struct PageTranslationPipeline {
         return (lines: result.0, source: result.1)
     }
 
-    func translate(_ lines: [MangaTextLine], detectedSource: TranslationLanguage) async throws -> [MangaTranslatedLine] {
-        let translations = try await translate(lines.map(\.text), detectedSource: detectedSource)
+    /// - Parameter previous: 바로 앞 대사. 내 API 키 번역에서만 참고로 쓴다.
+    func translate(
+        _ lines: [MangaTextLine],
+        detectedSource: TranslationLanguage,
+        previous: [DialoguePair] = []
+    ) async throws -> [MangaTranslatedLine] {
+        let translations = try await translate(lines.map(\.text), detectedSource: detectedSource, previous: previous)
         guard translations.count == lines.count else {
             throw TranslationError.countMismatch(expected: lines.count, got: translations.count)
         }
@@ -70,9 +75,20 @@ struct PageTranslationPipeline {
         return MangaTypesetter.render(original: original, lines: lines, options: options)
     }
 
-    private func translate(_ texts: [String], detectedSource: TranslationLanguage) async throws -> [String] {
+    private func translate(
+        _ texts: [String],
+        detectedSource: TranslationLanguage,
+        previous: [DialoguePair]
+    ) async throws -> [String] {
         switch settings.translationBackend {
         case .appleOnDevice:
+            if settings.usesHighQualityOnDevice {
+                return try await appleBridge.translatePreferringHighQuality(
+                    texts,
+                    source: detectedSource,
+                    target: settings.targetLanguage
+                )
+            }
             return try await appleBridge.translate(
                 texts,
                 source: detectedSource,
@@ -82,10 +98,12 @@ struct PageTranslationPipeline {
             guard let translator = resolver(settings.translationBackend) else {
                 throw TranslationError.notSignedIn
             }
+            // 클라우드는 참고 자료를 받지 않으므로 무시된다.
             return try await translator.translate(
                 texts,
-                source: settings.sourceLanguage,
-                target: settings.targetLanguage
+                source: settings.translationBackend == .bringYourOwnKey ? detectedSource : settings.sourceLanguage,
+                target: settings.targetLanguage,
+                context: TranslationContext(previous: previous, glossary: settings.translationGlossary)
             )
         }
     }

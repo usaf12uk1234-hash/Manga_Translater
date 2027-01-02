@@ -122,6 +122,34 @@ enum TranslationStage: Equatable, Sendable {
     }
 }
 
+// MARK: - 앞 대사
+
+/// 원문과 번역 한 쌍. 말투와 이름을 이어 가도록 다음 번역에 참고로 보낸다.
+struct DialoguePair: Sendable, Equatable, Codable {
+    let source: String
+    let translated: String
+}
+
+/// 번역할 글 말고 함께 알려 주는 것.
+struct TranslationContext: Sendable, Equatable {
+    /// 참고로 보내는 앞 대사 수. 쪽마다 다시 보내므로 요금과 속도를 생각해 제한한다.
+    static let maximumPairs = 12
+
+    var previous: [DialoguePair] = []
+    var glossary = ""
+}
+
+extension AppSettings {
+    /// 같은 번역 방식 안에서 결과를 바꾸는 것(모델, 품질). 방식끼리 비교할 수 있게 저장본을 나눈다.
+    var translationEngine: String {
+        switch translationBackend {
+        case .appleOnDevice: return usesHighQualityOnDevice ? "high" : ""
+        case .bringYourOwnKey: return deepSeekBaseURL + "#" + deepSeekModel
+        case .cloudService: return ""
+        }
+    }
+}
+
 // MARK: - 缓存键
 
 /// 译文缓存键：**来源 + 作品地址 + 页号**。
@@ -151,13 +179,17 @@ struct PageTranslationKey: Hashable, Sendable, CustomStringConvertible {
         page: Int,
         source: TranslationLanguage,
         target: TranslationLanguage,
-        backend: TranslationBackend
+        backend: TranslationBackend,
+        engine: String = ""
     ) {
         self.init(
             sourceID: manga.sourceID,
             mangaURL: manga.url,
             page: page,
-            variant: [source.rawValue, target.rawValue, backend.rawValue, chapterID].joined(separator: "|")
+            variant: [
+                source.rawValue, target.rawValue,
+                backend.rawValue + (engine.isEmpty ? "" : "+" + engine), chapterID,
+            ].joined(separator: "|")
         )
     }
 

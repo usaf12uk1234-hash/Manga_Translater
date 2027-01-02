@@ -259,6 +259,15 @@
 "translation.settings.onDevice" = "기기 내 번역";
 "translation.settings.onDeviceDetail" = "iPhone의 번역 기능을 사용합니다. 처음 쓰는 언어는 언어 파일을 내려받을 수 있습니다.";
 "translation.settings.onDeviceFooter" = "기기 내 번역은 한 번에 한 쪽씩 처리하며, 속도는 기기 성능에 따라 다릅니다.";
+"translation.settings.highQuality" = "고품질 번역(Apple Intelligence)";
+"translation.settings.highQuality.ready" = "이 언어로 쓸 수 있습니다. 기존 방식보다 느릴 수 있습니다.";
+"translation.settings.highQuality.download" = "이 언어를 지원합니다. 처음 번역할 때 언어 파일을 내려받습니다.";
+"translation.settings.highQuality.unsupported" = "지금은 이 언어에 쓸 수 없어 기존 방식으로 번역합니다.";
+"translation.settings.highQuality.oldSystem" = "iOS 26.4 이상에서 쓸 수 있습니다. 지금은 기존 방식으로 번역합니다.";
+"translation.onDevice.fellBack" = "고품질 번역이 실패해 기존 방식으로 번역했습니다.";
+"translation.settings.glossary" = "이름표";
+"translation.settings.glossaryExample" = "太郎=타로";
+"translation.settings.glossaryFooter" = "한 줄에 하나씩 원문=번역으로 적습니다. 이름표와 바로 앞 대사를 AI 서버에 함께 보냅니다. 이미 저장된 번역에는 적용되지 않습니다.";
 "translation.settings.layout" = "글자 배치";
 "translation.settings.sampledBackground" = "주변 색으로 배경 채우기(끄면 흰색)";
 "translation.settings.showOriginal" = "원문도 작게 표시";

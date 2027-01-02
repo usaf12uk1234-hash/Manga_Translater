@@ -145,8 +145,16 @@ final class TranslationController {
             page: page,
             source: settings.sourceLanguage,
             target: settings.targetLanguage,
-            backend: settings.translationBackend
+            backend: settings.translationBackend,
+            engine: settings.translationEngine
         )
+    }
+
+    /// 앞쪽의 번역된 대사. 아직 번역하지 않았으면 비어 있다.
+    private func previousDialogue(_ job: Job) -> [DialoguePair] {
+        guard settings.translationBackend == .bringYourOwnKey, job.page > 0 else { return [] }
+        let lines = store.lines(for: makeKey(job.manga, job.chapterID, job.page - 1)) ?? []
+        return lines.map { DialoguePair(source: $0.source, translated: $0.translated) }
     }
 
     /// 这一页是否已有译文（内存或缓存）。
@@ -361,8 +369,11 @@ final class TranslationController {
             let recognizedAt = Date()
             stage = .translating
 
-            let translatedLines = try await pipeline.translate(lines, detectedSource: detectedSource)
+            let translatedLines = try await pipeline.translate(
+                lines, detectedSource: detectedSource, previous: previousDialogue(job)
+            )
             try Task.checkCancellation()
+            if appleBridge.takeFallbackNotice() { failureMessage = L("translation.onDevice.fellBack") }
             let translatedAt = Date()
             stage = .rendering
 

@@ -259,6 +259,15 @@
 "translation.settings.onDevice" = "设备端翻译";
 "translation.settings.onDeviceDetail" = "由系统「翻译」框架完成，首次使用某个语言对时可能需要联网下载语言包。";
 "translation.settings.onDeviceFooter" = "设备端翻译同时只处理一页，速度取决于机型。";
+"translation.settings.highQuality" = "高质量翻译（Apple 智能）";
+"translation.settings.highQuality.ready" = "当前语言可用，可能比标准方式慢。";
+"translation.settings.highQuality.download" = "支持当前语言，首次翻译时会下载语言文件。";
+"translation.settings.highQuality.unsupported" = "当前语言暂不可用，将使用标准方式翻译。";
+"translation.settings.highQuality.oldSystem" = "需要 iOS 26.4 或更高版本，目前使用标准方式翻译。";
+"translation.onDevice.fellBack" = "高质量翻译失败，已改用标准方式翻译。";
+"translation.settings.glossary" = "名称对照表";
+"translation.settings.glossaryExample" = "太郎=太郎";
+"translation.settings.glossaryFooter" = "每行一条，格式为 原文=译文。对照表与前文对白会一并发送到 AI 服务器。已缓存的译文不会更新。";
 "translation.settings.layout" = "排版";
 "translation.settings.sampledBackground" = "底色取样（关闭则用纯白）";
 "translation.settings.showOriginal" = "额外标注原文";

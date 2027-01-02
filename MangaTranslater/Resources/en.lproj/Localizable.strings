@@ -259,6 +259,15 @@
 "translation.settings.onDevice" = "On-device translation";
 "translation.settings.onDeviceDetail" = "Uses the system translation framework. The first use of a language pair may download a language pack.";
 "translation.settings.onDeviceFooter" = "On-device translation handles one page at a time; speed depends on the device.";
+"translation.settings.highQuality" = "High quality (Apple Intelligence)";
+"translation.settings.highQuality.ready" = "Available for these languages. It may be slower than the standard method.";
+"translation.settings.highQuality.download" = "Supported for these languages. Language files download on first use.";
+"translation.settings.highQuality.unsupported" = "Not available for these languages right now. The standard method is used.";
+"translation.settings.highQuality.oldSystem" = "Requires iOS 26.4 or later. The standard method is used.";
+"translation.onDevice.fellBack" = "High-quality translation failed, so the standard method was used.";
+"translation.settings.glossary" = "Glossary";
+"translation.settings.glossaryExample" = "太郎=Taro";
+"translation.settings.glossaryFooter" = "One source=translation pair per line. The glossary and the preceding dialogue are sent to the AI server. Saved translations are not updated.";
 "translation.settings.layout" = "Typesetting";
 "translation.settings.sampledBackground" = "Sample background colour (off: pure white)";
 "translation.settings.showOriginal" = "Also annotate the source text";

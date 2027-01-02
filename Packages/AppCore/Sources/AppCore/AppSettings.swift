@@ -116,6 +116,10 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
     public var cloudServiceBaseURL: String
     public var cloudUpgradeURL: String
     public var preferredLanguages: [String]
+    /// 추가(2026-12): 기기 내 번역에서 Apple Intelligence 모델을 우선 쓸지.
+    public var usesHighQualityOnDevice: Bool
+    /// 추가(2026-12): 내 API 키 번역에 함께 보내는 이름표("원문=번역", 한 줄에 하나).
+    public var translationGlossary: String
 
     public init(
         readerMode: ReaderMode = .pagedRightToLeft,
@@ -139,7 +143,9 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         translationPrefetchWindow: Int = AppSettings.defaultTranslationPrefetchWindow,
         cloudServiceBaseURL: String = AppSettings.defaultCloudServiceBaseURL,
         cloudUpgradeURL: String = AppSettings.defaultCloudUpgradeURL,
-        preferredLanguages: [String] = ["zh-Hans", "en"]
+        preferredLanguages: [String] = ["zh-Hans", "en"],
+        usesHighQualityOnDevice: Bool = true,
+        translationGlossary: String = ""
     ) {
         self.readerMode = readerMode
         self.readerTheme = readerTheme
@@ -163,6 +169,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         self.cloudServiceBaseURL = cloudServiceBaseURL
         self.cloudUpgradeURL = cloudUpgradeURL
         self.preferredLanguages = preferredLanguages
+        self.usesHighQualityOnDevice = usesHighQualityOnDevice
+        self.translationGlossary = translationGlossary
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -174,6 +182,7 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         case translationUsesSampledBackground, translationShowsOriginalText
         case translationPrefetchWindow
         case cloudServiceBaseURL, cloudUpgradeURL
+        case usesHighQualityOnDevice, translationGlossary
     }
 
     /// 容错解码：缺失 / 类型不符的字段一律回退到默认值。
@@ -208,6 +217,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         self.hasConfirmedAdultContent = value(Bool.self, .hasConfirmedAdultContent, fallback.hasConfirmedAdultContent)
         self.deepSeekBaseURL = value(String.self, .deepSeekBaseURL, fallback.deepSeekBaseURL)
         self.deepSeekModel = value(String.self, .deepSeekModel, fallback.deepSeekModel)
+        self.usesHighQualityOnDevice = value(Bool.self, .usesHighQualityOnDevice, fallback.usesHighQualityOnDevice)
+        self.translationGlossary = value(String.self, .translationGlossary, fallback.translationGlossary)
         self.translationUsesSampledBackground = value(
             Bool.self,
             .translationUsesSampledBackground,
@@ -297,6 +308,8 @@ public final class AppSettings: @unchecked Sendable {
         static let hasConfirmedAdultContent = prefix + "hasConfirmedAdultContent"
         static let deepSeekBaseURL = prefix + "deepSeekBaseURL"
         static let deepSeekModel = prefix + "deepSeekModel"
+        static let usesHighQualityOnDevice = prefix + "usesHighQualityOnDevice"
+        static let translationGlossary = prefix + "translationGlossary"
         static let translationUsesSampledBackground = prefix + "translationUsesSampledBackground"
         static let translationShowsOriginalText = prefix + "translationShowsOriginalText"
         static let translationPrefetchWindow = prefix + "translationPrefetchWindow"
@@ -418,6 +431,20 @@ public final class AppSettings: @unchecked Sendable {
         get { read(Key.usesLineDropFallback, fallback: true) }
         set { write(newValue, for: Key.usesLineDropFallback) }
     }
+
+    /// 기기 내 번역에서 Apple Intelligence 모델을 우선 쓴다. 쓸 수 없는 기기는 시스템이 기존 모델을 쓴다.
+    public var usesHighQualityOnDevice: Bool {
+        get { read(Key.usesHighQualityOnDevice, fallback: true) }
+        set { write(newValue, for: Key.usesHighQualityOnDevice) }
+    }
+
+    /// 이름표. 쪽마다 함께 보내 요금이 붙으므로 길이를 제한한다.
+    public var translationGlossary: String {
+        get { read(Key.translationGlossary, fallback: "") }
+        set { write(String(newValue.prefix(Self.maximumGlossaryLength)), for: Key.translationGlossary) }
+    }
+
+    public static let maximumGlossaryLength = 2000
 
     /// 自备密钥模式下的服务地址。空值或非法地址回退到默认值。
     public var deepSeekBaseURL: String {
@@ -585,6 +612,8 @@ public final class AppSettings: @unchecked Sendable {
         hasConfirmedAdultContent = snapshot.hasConfirmedAdultContent
         deepSeekBaseURL = snapshot.deepSeekBaseURL
         deepSeekModel = snapshot.deepSeekModel
+        usesHighQualityOnDevice = snapshot.usesHighQualityOnDevice
+        translationGlossary = snapshot.translationGlossary
         translationUsesSampledBackground = snapshot.translationUsesSampledBackground
         translationShowsOriginalText = snapshot.translationShowsOriginalText
         translationPrefetchWindow = snapshot.translationPrefetchWindow

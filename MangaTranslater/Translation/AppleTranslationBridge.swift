@@ -12,7 +12,7 @@
 //  已知约束（据此定并行度）：同一时刻只支持一个会话，因此端上翻译时并行度必须为 1。
 //
 //  수정(2026-12, 원본 aca5576 대비): 번역 도중 configuration 을 바꾸지 않음,
-//  묶음 번역, 제한 시간, 취소 시 대기 해제.
+//  묶음 번역, 제한 시간, 취소 시 대기 해제, 고품질 방식(iOS 26.4+).
 //
 
 import Foundation
@@ -43,6 +43,12 @@ final class AppleTranslationBridge {
     /// 언어팩을 내려받아야 하는 상태인지(내려받기는 몇 분 걸릴 수 있어 제한 시간을 늘린다).
     @ObservationIgnored private var needsDownload = false
 
+    /// 고품질 방식이 이어서 실패한 횟수. 쪽마다 실패를 기다리지 않도록 몇 번 뒤에는 쓰지 않는다.
+    @ObservationIgnored private var highQualityFailures = 0
+    @ObservationIgnored private var hasFallbackNotice = false
+    @ObservationIgnored private var hasShownFallbackNotice = false
+    private static let maximumHighQualityFailures = 3
+
     @ObservationIgnored private let timeLimit: Duration
     @ObservationIgnored private let extraDownloadTime: Duration
 
@@ -51,11 +57,44 @@ final class AppleTranslationBridge {
         self.extraDownloadTime = extraDownloadTime
     }
 
+    /// 고품질 방식으로 번역하고, 실패하면 같은 글을 기존 방식으로 한 번 더 번역한다.
+    func translatePreferringHighQuality(
+        _ texts: [String],
+        source: TranslationLanguage,
+        target: TranslationLanguage
+    ) async throws -> [String] {
+        guard Self.supportsHighQuality, highQualityFailures < Self.maximumHighQualityFailures else {
+            return try await translate(texts, source: source, target: target)
+        }
+        do {
+            let result = try await translate(texts, source: source, target: target, highQuality: true)
+            highQualityFailures = 0
+            return result
+        } catch {
+            // 사용자가 껐거나 시스템이 끊은 것은 품질 방식의 문제가 아니다.
+            if Task.isCancelled || error is CancellationError || error as? TranslationError == .cancelled { throw error }
+            diag("애플 번역: 고품질 실패, 기존 방식으로 다시 —— \(error)")
+            highQualityFailures += 1
+            let result = try await translate(texts, source: source, target: target)
+            if !hasShownFallbackNotice { hasFallbackNotice = true }
+            return result
+        }
+    }
+
+    /// 기존 방식으로 바꿔 번역했다는 안내를 띄울 때인지. 한 번만 true 를 준다.
+    func takeFallbackNotice() -> Bool {
+        guard hasFallbackNotice else { return false }
+        hasFallbackNotice = false
+        hasShownFallbackNotice = true
+        return true
+    }
+
     /// 触发一次 Apple 端上翻译。
     func translate(
         _ texts: [String],
         source: TranslationLanguage,
-        target: TranslationLanguage
+        target: TranslationLanguage,
+        highQuality: Bool = false
     ) async throws -> [String] {
         guard !texts.isEmpty else { return [] }
         guard active == nil else { throw TranslationError.cancelled }
@@ -64,12 +103,19 @@ final class AppleTranslationBridge {
         return try await withCheckedThrowingContinuation { cont in
             let request = Request(id: UUID(), texts: texts, continuation: cont)
             active = request
-            startTimeout(for: request.id, source: sourceLanguage, target: targetLanguage)
+            startTimeout(for: request.id, source: sourceLanguage, target: targetLanguage, highQuality: highQuality)
             if var current = configuration,
                current.source == sourceLanguage, current.target == targetLanguage {
                 // 같은 언어로 새 Configuration 을 만들면 값이 같아 다시 실행되지 않는다.
+                if #available(iOS 26.4, *) { current.preferredStrategy = highQuality ? .highFidelity : .lowLatency }
                 current.invalidate()
                 configuration = current
+            } else if #available(iOS 26.4, *) {
+                configuration = TranslationSession.Configuration(
+                    source: sourceLanguage,
+                    target: targetLanguage,
+                    preferredStrategy: highQuality ? .highFidelity : .lowLatency
+                )
             } else {
                 configuration = TranslationSession.Configuration(source: sourceLanguage, target: targetLanguage)
             }
@@ -120,18 +166,22 @@ final class AppleTranslationBridge {
         request.continuation.resume(with: result)
     }
 
-    private func startTimeout(for id: UUID, source: Locale.Language?, target: Locale.Language) {
+    private func startTimeout(
+        for id: UUID, source: Locale.Language?, target: Locale.Language, highQuality: Bool
+    ) {
         needsDownload = false
         if let source {
             // 제한 시간과 별개의 Task: 이 조회가 멈춰도 제한 시간은 동작해야 한다.
             Task { [weak self] in
-                let status = await LanguageAvailability().status(from: source, to: target)
+                let status = await AppleTranslationBridge.availability(highQuality: highQuality).status(from: source, to: target)
                 diag("翻译/Apple: 语言包状态=\(status)")
                 guard let self, self.active?.id == id else { return }
                 self.needsDownload = status == .supported
             }
         }
-        timeoutTask = Task { [weak self, timeLimit, extraDownloadTime] in
+        // 고품질 모델은 더 오래 걸릴 수 있다.
+        let timeLimit = highQuality ? self.timeLimit * 2 : self.timeLimit
+        timeoutTask = Task { [weak self, extraDownloadTime] in
             try? await Task.sleep(for: timeLimit)
             guard !Task.isCancelled else { return }
             if self?.needsDownload == true {
@@ -139,6 +189,38 @@ final class AppleTranslationBridge {
                 guard !Task.isCancelled else { return }
             }
             self?.finish(id, with: .failure(TranslationError.timedOut))
+        }
+    }
+
+    private static func availability(highQuality: Bool) -> LanguageAvailability {
+        if #available(iOS 26.4, *) {
+            return LanguageAvailability(preferredStrategy: highQuality ? .highFidelity : .lowLatency)
+        }
+        return LanguageAvailability()
+    }
+
+    // MARK: - 고품질 방식 상태(설정 화면 안내용)
+
+    enum HighQualityStatus {
+        case ready, needsDownload, unsupported, needsNewerSystem
+    }
+
+    static var supportsHighQuality: Bool {
+        if #available(iOS 26.4, *) { return true }
+        return false
+    }
+
+    /// 원문 언어가 자동이면 일본어로 본다.
+    static func highQualityStatus(
+        source: TranslationLanguage, target: TranslationLanguage
+    ) async -> HighQualityStatus {
+        guard supportsHighQuality else { return .needsNewerSystem }
+        let from = localeLanguage(for: source) ?? Locale.Language(identifier: "ja")
+        let to = Locale.Language(identifier: target.rawValue)
+        switch await availability(highQuality: true).status(from: from, to: to) {
+        case .installed: return .ready
+        case .supported: return .needsDownload
+        default: return .unsupported
         }
     }
 

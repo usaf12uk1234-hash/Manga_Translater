@@ -402,7 +402,8 @@ struct TranslationControllerTests {
         settings.translationBackend = .bringYourOwnKey
         let key = PageTranslationKey(
             manga: Self.manga, chapterID: "", page: 0, source: settings.sourceLanguage,
-            target: settings.targetLanguage, backend: settings.translationBackend
+            target: settings.targetLanguage, backend: settings.translationBackend,
+            engine: settings.translationEngine
         )
         let folder = root.appendingPathComponent(key.mangaStem, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -437,7 +438,8 @@ struct TranslationControllerTests {
         for page in stored {
             earlier.store(image: Self.makePage(), lines: [], for: PageTranslationKey(
                 manga: Self.manga, chapterID: "", page: page, source: settings.sourceLanguage,
-                target: settings.targetLanguage, backend: settings.translationBackend
+                target: settings.targetLanguage, backend: settings.translationBackend,
+                engine: settings.translationEngine
             ))
         }
         let missing = pages.count - stored.count
