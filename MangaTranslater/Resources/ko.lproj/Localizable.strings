@@ -271,6 +271,7 @@
 "translation.settings.layout" = "글자 배치";
 "translation.settings.sampledBackground" = "주변 색으로 배경 채우기(끄면 흰색)";
 "translation.settings.showOriginal" = "원문도 작게 표시";
+"translation.settings.keepSoundEffects" = "말풍선 밖 효과음·간판은 그대로 두기";
 "translation.settings.fontScale" = "번역 글자 크기";
 "translation.settings.cache" = "저장된 번역";
 "translation.settings.cacheSize" = "사용 중인 용량";

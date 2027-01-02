@@ -15,6 +15,7 @@
 //
 //  수정(2026-12, 원본 aca5576 대비): 말풍선 폭을 쓰는 가로 배치(BubbleLayout) 추가,
 //  바탕색을 평균 대신 중앙값으로 구해 회색 상자가 남지 않게 함, 후리가나 지우기(RubyEraser).
+//  수정(2027-01): 가로 배치는 모두 지운 뒤 한꺼번에 그리고, 테두리·그림은 남긴다(BubbleEraser).
 //
 
 import Foundation
@@ -64,9 +65,12 @@ enum MangaTypesetter {
         ctx.setShouldAntialias(true)
 
         let pageSize = CGSize(width: width, height: height)
-        var grayPage = options.prefersHorizontal ? GrayPage(sourceCG) : nil
-        for line in lines {
-            draw(line: line, in: ctx, pageSize: pageSize, sourceCG: sourceCG, grayPage: &grayPage, options: options)
+        if options.prefersHorizontal {
+            drawAllInBubbles(lines, in: ctx, pageSize: pageSize, sourceCG: sourceCG, options: options)
+        } else {
+            for line in lines {
+                draw(line: line, in: ctx, pageSize: pageSize, sourceCG: sourceCG, options: options)
+            }
         }
 
         guard let outCG = ctx.makeImage() else { return original }
@@ -80,7 +84,6 @@ enum MangaTypesetter {
         in ctx: CGContext,
         pageSize: CGSize,
         sourceCG: CGImage,
-        grayPage: inout GrayPage?,
         options: Options
     ) {
         let box = pixelRect(from: line.boundingBox, pageSize: pageSize)
@@ -96,38 +99,8 @@ enum MangaTypesetter {
 
         // 盖框（묶은 줄은 줄마다 지워 말풍선 밖 그림을 덮지 않는다）
         let sourceBoxes = (line.sourceBoxes ?? [line.boundingBox]).map { pixelRect(from: $0, pageSize: pageSize) }
-        // 가로 배치에서는 말풍선 테두리를 깎지 않도록 위아래 여유를 줄인다
-        let verticalPadding: CGFloat = options.prefersHorizontal ? 0.02 : 0.06
         ctx.setFillColor(background)
-        for sourceBox in sourceBoxes {
-            let cover = sourceBox.insetBy(
-                dx: -max(2, sourceBox.width * 0.08),
-                dy: -max(2, sourceBox.height * verticalPadding)
-            )
-            ctx.addPath(CGPath(
-                roundedRect: cover,
-                cornerWidth: min(6, cover.width * 0.15),
-                cornerHeight: min(6, cover.height * 0.15),
-                transform: nil
-            ))
-            ctx.fillPath()
-        }
-        if options.prefersHorizontal, line.isVertical, var page = grayPage {
-            let level = Int((luminance(of: background) * 255).rounded())
-            for sourceBox in sourceBoxes where sourceBox.height > sourceBox.width {
-                let cover = sourceBox.insetBy(
-                    dx: -max(2, sourceBox.width * 0.08),
-                    dy: -max(2, sourceBox.height * verticalPadding)
-                )
-                let ruby = RubyEraser.pixels(
-                    rightOf: cover, thickness: sourceBox.width, page: page, background: level
-                )
-                ctx.fill(ruby.map { CGRect(x: $0.x, y: $0.y, width: 1, height: 1) })
-                // 배치할 때 이미 지운 후리가나를 장애물로 보지 않게 한다
-                for pixel in ruby { page.set(level, x: pixel.x, y: pixel.y) }
-            }
-            grayPage = page
-        }
+        for sourceBox in sourceBoxes { fillCover(of: sourceBox, verticalPadding: 0.06, in: ctx) }
 
         // 文字颜色跟随底色明暗
         let textColor = luminance(of: background) > 0.6
@@ -135,18 +108,7 @@ enum MangaTypesetter {
             : CGColor(red: 1, green: 1, blue: 1, alpha: 1)
         let scale = max(0.3, min(1.5, options.fontScale))
 
-        if options.prefersHorizontal {
-            let thickness = sourceBoxes.map { min($0.width, $0.height) }.sorted()[sourceBoxes.count / 2]
-            drawInBubble(
-                text: line.translated,
-                in: ctx,
-                box: box,
-                page: grayPage,
-                background: Int((luminance(of: background) * 255).rounded()),
-                maxFontSize: thickness * 1.15 * scale,
-                color: textColor
-            )
-        } else if line.isVertical {
+        if line.isVertical {
             drawVertical(text: line.translated, in: ctx, box: padded, color: textColor, scale: scale)
         } else {
             drawHorizontal(text: line.translated, in: ctx, box: padded, color: textColor, scale: scale)
@@ -157,13 +119,104 @@ enum MangaTypesetter {
         }
     }
 
+    private static func cover(of box: CGRect, verticalPadding: CGFloat) -> CGRect {
+        box.insetBy(dx: -max(2, box.width * 0.08), dy: -max(2, box.height * verticalPadding))
+    }
+
+    private static func fillCover(of box: CGRect, verticalPadding: CGFloat, in ctx: CGContext) {
+        let cover = cover(of: box, verticalPadding: verticalPadding)
+        ctx.addPath(CGPath(
+            roundedRect: cover,
+            cornerWidth: min(6, cover.width * 0.15),
+            cornerHeight: min(6, cover.height * 0.15),
+            transform: nil
+        ))
+        ctx.fillPath()
+    }
+
     // MARK: - 말풍선 안 가로 배치
+
+    /// 한 줄을 그리고 다음 줄을 지우면 먼저 그린 번역문이 지워질 수 있어, 모두 지운 뒤에 그린다.
+    private static func drawAllInBubbles(
+        _ lines: [MangaTranslatedLine],
+        in ctx: CGContext,
+        pageSize: CGSize,
+        sourceCG: CGImage,
+        options: Options
+    ) {
+        let original = GrayPage(sourceCG)
+        var cleaned = original
+        var items: [(line: MangaTranslatedLine, box: CGRect, background: CGColor, thickness: CGFloat)] = []
+
+        for line in lines {
+            // 번역되지 않은 글은 지우고 다시 쓰지 않고 그림 그대로 둔다
+            let translated = line.translated.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !translated.isEmpty,
+                  translated != line.source.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
+            let box = pixelRect(from: line.boundingBox, pageSize: pageSize)
+            guard box.width > 2, box.height > 2 else { continue }
+            let background = options.useSampledBackground
+                ? borderAverageColor(cgImage: sourceCG, box: box)
+                : CGColor(red: 1, green: 1, blue: 1, alpha: 1)
+            let level = Int((luminance(of: background) * 255).rounded())
+            let sourceBoxes = (line.sourceBoxes ?? [line.boundingBox]).map { pixelRect(from: $0, pageSize: pageSize) }
+
+            ctx.setFillColor(background)
+            if let original {
+                var erased = BubbleEraser.runs(covering: sourceBoxes, page: original, background: level)
+                if line.isVertical {
+                    for sourceBox in sourceBoxes where sourceBox.height > sourceBox.width {
+                        erased += RubyEraser.pixels(
+                            rightOf: cover(of: sourceBox, verticalPadding: 0.02),
+                            thickness: sourceBox.width, page: original, background: level
+                        ).map { CGRect(x: $0.x, y: $0.y, width: 1, height: 1) }
+                    }
+                }
+                ctx.fill(erased)
+                // 배치할 때 이미 지운 글자를 장애물로 보지 않게 한다
+                for run in erased {
+                    for x in Int(run.minX)..<Int(run.maxX) { cleaned?.set(level, x: x, y: Int(run.minY)) }
+                }
+            } else {
+                for sourceBox in sourceBoxes { fillCover(of: sourceBox, verticalPadding: 0.02, in: ctx) }
+            }
+            let thickness = sourceBoxes.map { min($0.width, $0.height) }.sorted()[sourceBoxes.count / 2]
+            items.append((line, box, background, thickness))
+        }
+
+        let boxes = BubbleLayout.separated(items.map(\.box))
+        let scale = max(0.3, min(1.5, options.fontScale))
+        for (index, item) in items.enumerated() {
+            let textColor = luminance(of: item.background) > 0.6
+                ? CGColor(red: 0, green: 0, blue: 0, alpha: 1)
+                : CGColor(red: 1, green: 1, blue: 1, alpha: 1)
+            var neighbors = boxes
+            neighbors.remove(at: index)
+            drawInBubble(
+                text: item.line.translated,
+                in: ctx,
+                box: boxes[index],
+                page: cleaned,
+                neighbors: neighbors,
+                background: Int((luminance(of: item.background) * 255).rounded()),
+                maxFontSize: item.thickness * 1.15 * scale,
+                color: textColor
+            )
+            if options.showOriginalText, !item.line.source.isEmpty {
+                let padded = item.box.insetBy(
+                    dx: -max(2, item.box.width * 0.08), dy: -max(2, item.box.height * 0.06)
+                )
+                drawOriginalAnnotation(text: item.line.source, in: ctx, box: padded, color: textColor, scale: scale)
+            }
+        }
+    }
 
     private static func drawInBubble(
         text: String,
         in ctx: CGContext,
         box: CGRect,
         page: GrayPage?,
+        neighbors: [CGRect],
         background: Int,
         maxFontSize: CGFloat,
         color: CGColor
@@ -180,6 +233,7 @@ enum MangaTypesetter {
             text: text,
             box: box,
             page: page,
+            neighbors: neighbors,
             background: background,
             maxFontSize: maxFontSize,
             lineHeight: unitLineHeight,

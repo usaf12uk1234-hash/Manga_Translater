@@ -167,4 +167,96 @@ struct BubbleLayoutTests {
         // 지운 자리에 회색 상자가 남지 않아야 한다
         #expect(after.value(x: 200, y: 118) > 245)
     }
+
+    @Test("한 글자씩 나뉜 짧은 세로 대사를 묶는다")
+    func groupsSplitShortWords() {
+        let single = TextLineGrouper.group([
+            Self.line("ん", 401, 128, 424, 148, vertical: false),
+            Self.line("う", 402, 100, 422, 124, vertical: false),
+        ], pageSize: Self.pageSize)
+        #expect(single.map(\.text) == ["うん"])
+        #expect(single.first?.isVertical == true)
+
+        let dotted = TextLineGrouper.group([
+            Self.line("う", 402, 100, 422, 124, vertical: false),
+            Self.line("ん…", 401, 121, 424, 180),
+        ], pageSize: Self.pageSize)
+        #expect(dotted.map(\.text) == ["うん…"])
+
+        let shifted = TextLineGrouper.group([
+            Self.line("ん…", 100, 124, 126, 180),
+            Self.line("う", 100, 100, 110, 120, vertical: false),
+        ], pageSize: Self.pageSize)
+        #expect(shifted.map(\.text) == ["うん…"])
+    }
+
+    /// 흰 바탕에 검은 사각형들을 그린 쪽.
+    private static func makePage(_ marks: [CGRect], size: Int = 200) -> CGImage? {
+        guard let context = CGContext(
+            data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        context.fill(marks)
+        return context.makeImage()
+    }
+
+    @Test("글자는 지우고 상자 가장자리에 걸친 테두리는 남긴다")
+    func eraserKeepsBorder() throws {
+        let glyph = CGRect(x: 88, y: 80, width: 16, height: 40)
+        let border = CGRect(x: 109, y: 0, width: 2, height: 200)
+        let page = try #require(Self.makePage([glyph, border]).flatMap(GrayPage.init))
+        // 상자(80~110)가 테두리 첫 줄까지 물고 있다
+        let runs = BubbleEraser.runs(
+            covering: [CGRect(x: 80, y: 70, width: 30, height: 60)], page: page, background: 255
+        )
+        #expect(runs.contains { $0.contains(CGPoint(x: 96, y: 100)) })
+        #expect(!runs.contains { $0.maxX > border.minX })
+    }
+
+    @Test("이웃 번역문 자리로는 가운데까지만 넓힌다")
+    func widensOnlyToMiddle() throws {
+        let page = try #require(Self.makePage([]).flatMap(GrayPage.init))
+        let a = CGRect(x: 40, y: 50, width: 20, height: 100)
+        let b = CGRect(x: 100, y: 50, width: 20, height: 100)
+        let wideA = BubbleLayout.widened(a, page: page, neighbors: [b], background: 255, targetWidth: 110)
+        let wideB = BubbleLayout.widened(b, page: page, neighbors: [a], background: 255, targetWidth: 110)
+        #expect(wideA.width > a.width && wideB.width > b.width)
+        #expect(!wideA.intersects(wideB))
+    }
+
+    @Test("걸친 상자는 갈라 놓고, 안에 든 상자는 그대로 둔다")
+    func separatesBoxes() {
+        let apart = BubbleLayout.separated([
+            CGRect(x: 0, y: 0, width: 50, height: 100), CGRect(x: 40, y: 20, width: 50, height: 100),
+        ])
+        #expect(apart[0].maxX <= apart[1].minX)
+        #expect(apart[0].minX == 0 && apart[1].maxX == 90)
+        let deep = BubbleLayout.separated([
+            CGRect(x: 0, y: 0, width: 50, height: 100), CGRect(x: 20, y: 0, width: 50, height: 100),
+        ])
+        #expect(deep[0].maxX <= deep[1].minX)
+        let nested = [CGRect(x: 0, y: 0, width: 100, height: 100), CGRect(x: 20, y: 20, width: 20, height: 20)]
+        #expect(BubbleLayout.separated(nested) == nested)
+    }
+
+    @Test("그림 위의 가타카나 효과음만 빼고, 같은 자리의 대사는 남긴다")
+    func leavesSoundEffects() throws {
+        // 왼쪽 절반은 촘촘한 줄무늬 그림, 오른쪽은 흰 말풍선
+        let stripes = stride(from: 0, to: 100, by: 8).map { CGRect(x: $0, y: 0, width: 4, height: 200) }
+        let page = try #require(Self.makePage(stripes).flatMap(GrayPage.init))
+        func line(_ text: String, x: CGFloat) -> MangaTextLine {
+            MangaTextLine(
+                text: text, boundingBox: CGRect(x: x / 200, y: 0.4, width: 0.1, height: 0.25), isVertical: true
+            )
+        }
+        let kept = OutsideTextRules.dialogue(
+            [line("ピッ", x: 42), line("待って", x: 42), line("ダメ", x: 42), line("ママ", x: 42), line("ダメッ！", x: 42),
+             line("ウン", x: 42), line("ピッ", x: 150)],
+            page: page
+        )
+        #expect(kept.map(\.text) == ["待って", "ダメ", "ママ", "ダメッ！", "ウン", "ピッ"])
+    }
 }

@@ -139,9 +139,21 @@ struct TranslationContext: Sendable, Equatable {
     var glossary = ""
 }
 
+extension TranslationLanguage {
+    /// 한국어·영어는 세로로 쓰면 읽기 어려워 말풍선 안에 가로로 놓는다.
+    var usesHorizontalLayout: Bool { self == .korean || self == .english }
+}
+
 extension AppSettings {
     /// 같은 번역 방식 안에서 결과를 바꾸는 것(모델, 품질). 방식끼리 비교할 수 있게 저장본을 나눈다.
     var translationEngine: String {
+        guard targetLanguage.usesHorizontalLayout else { return modelName }
+        // 그리는 방식을 바꾸면 숫자를 올려 예전 그림 대신 새로 만들게 한다.
+        let layout = keepsSoundEffects ? "r2" : "r2+effects"
+        return modelName.isEmpty ? layout : modelName + "+" + layout
+    }
+
+    private var modelName: String {
         switch translationBackend {
         case .appleOnDevice:
             // 예전 iOS 에서는 설정과 상관없이 같은 모델을 쓴다.

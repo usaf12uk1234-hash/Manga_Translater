@@ -32,6 +32,7 @@ struct TranslationSettingsView: View {
     @State private var highQuality: Bool
     @State private var highQualityStatus: AppleTranslationBridge.HighQualityStatus?
     @State private var glossary: String
+    @State private var keepsSoundEffects: Bool
     @State private var statusMessage: String?
     @State private var cacheSize: String
     /// 「清空译文缓存」的二次确认（它是唯一会浪费钱的清理动作）。
@@ -51,6 +52,7 @@ struct TranslationSettingsView: View {
         _fontScale = State(initialValue: settings.fontScale)
         _highQuality = State(initialValue: settings.usesHighQualityOnDevice)
         _glossary = State(initialValue: settings.translationGlossary)
+        _keepsSoundEffects = State(initialValue: settings.keepsSoundEffects)
         _cacheSize = State(initialValue: "")
     }
 
@@ -294,6 +296,13 @@ struct TranslationSettingsView: View {
                 get: { showOriginalText },
                 set: { showOriginalText = $0; settings.translationShowsOriginalText = $0 }
             ))
+
+            if target.usesHorizontalLayout {
+                Toggle(L("translation.settings.keepSoundEffects"), isOn: Binding(
+                    get: { keepsSoundEffects },
+                    set: { keepsSoundEffects = $0; settings.keepsSoundEffects = $0 }
+                ))
+            }
 
             VStack(alignment: .leading) {
                 HStack {

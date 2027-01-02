@@ -190,6 +190,52 @@ struct TranslationQualityTests {
         #expect(!prompt.contains("[Glossary") && !prompt.contains("[Earlier"))
     }
 
+    // MARK: 짧은 대사와 남은 일본어
+
+    @Test("짧은 대사는 사전으로 옮기고 문장부호를 살린다")
+    func shortPhrases() {
+        #expect(ShortPhrases.korean(for: "うん") == "응")
+        #expect(ShortPhrases.korean(for: "う ん…") == "응…")
+        #expect(ShortPhrases.korean(for: "ウン！？") == "응?!")
+        #expect(ShortPhrases.korean(for: "うーん。") == "으음")
+        #expect(ShortPhrases.korean(for: "うんと言った") == nil)
+        #expect(ShortPhrases.korean(for: "…") == nil)
+    }
+
+    @Test("한국어 번역에 남은 가나와 한자를 찾는다")
+    func findsLeftoverJapanese() {
+        #expect(JapaneseLeftover.isIn("너무苦手해"))
+        #expect(JapaneseLeftover.isIn("기울기를求める"))
+        #expect(JapaneseLeftover.isIn("정말ﾀﾞﾒ"))
+        #expect(!JapaneseLeftover.isIn("진짜 못해… OK? 100%"))
+    }
+
+    @Test("사전에 있는 대사는 번역기에 보내지 않고 순서를 지킨다")
+    func mixesDictionaryAndTranslator() async throws {
+        let suite = "TranslationQualityTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.translationBackend = .appleOnDevice
+        settings.targetLanguage = .korean
+        let bridge = Self.makeBridge()
+        let pipeline = PageTranslationPipeline(
+            settings: settings, resolver: { _ in nil }, appleBridge: bridge,
+            makeRecognizer: { _, _ in VisionTextRecognizer(languages: ["ja-JP"]) }, bubbleReader: nil
+        )
+        let lines = ["うん", "元気", "えっ"].map {
+            MangaTextLine(text: $0, boundingBox: CGRect(x: 0, y: 0, width: 0.1, height: 0.1), isVertical: true)
+        }
+        var sent: [String] = []
+        let task = Task { try await pipeline.translate(lines, detectedSource: .japanese).map(\.translated) }
+        let served = await Self.serve(bridge, until: task) { _, texts in
+            sent += texts
+            return texts.map { _ in "잘 지내" }
+        }
+        #expect(try served.result.get() == ["응", "잘 지내", "엇"])
+        #expect(sent == ["元気"])
+    }
+
     // MARK: 저장본과 설정
 
     @Test("품질·모델이 다르면 저장본도 다르다")
@@ -222,12 +268,13 @@ struct TranslationQualityTests {
     @Test("새 설정은 저장·복원되고, 예전 백업에 없으면 기본값이다")
     func settingsRoundTrip() throws {
         var snapshot = SettingsSnapshot()
-        snapshot.usesHighQualityOnDevice = false
+        snapshot.usesHighQualityOnDevice = true
+        snapshot.keepsSoundEffects = false
         snapshot.translationGlossary = "太郎=타로"
         let decoded = try JSONDecoder().decode(SettingsSnapshot.self, from: JSONEncoder().encode(snapshot))
         #expect(decoded == snapshot)
         let old = try JSONDecoder().decode(SettingsSnapshot.self, from: Data("{}".utf8))
-        #expect(old.usesHighQualityOnDevice && old.translationGlossary.isEmpty)
+        #expect(!old.usesHighQualityOnDevice && old.translationGlossary.isEmpty && old.keepsSoundEffects)
     }
 
     @Test("백업할 설정에 새 설정도 들어가 복원해도 그대로다")
@@ -236,13 +283,15 @@ struct TranslationQualityTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
-        settings.usesHighQualityOnDevice = false
+        settings.usesHighQualityOnDevice = true
+        settings.keepsSoundEffects = false
         settings.translationGlossary = "太郎=타로"
         let saved = settings.snapshot()
         settings.resetToDefaults()
-        #expect(settings.usesHighQualityOnDevice && settings.translationGlossary.isEmpty)
+        #expect(!settings.usesHighQualityOnDevice && settings.keepsSoundEffects)
+        #expect(settings.translationGlossary.isEmpty)
         settings.apply(saved)
-        #expect(!settings.usesHighQualityOnDevice)
+        #expect(settings.usesHighQualityOnDevice && !settings.keepsSoundEffects)
         #expect(settings.translationGlossary == "太郎=타로")
     }
 }

@@ -271,6 +271,7 @@
 "translation.settings.layout" = "排版";
 "translation.settings.sampledBackground" = "底色取样（关闭则用纯白）";
 "translation.settings.showOriginal" = "额外标注原文";
+"translation.settings.keepSoundEffects" = "保留对话框外的拟声词和招牌";
 "translation.settings.fontScale" = "译文字号缩放";
 "translation.settings.cache" = "译文缓存";
 "translation.settings.cacheSize" = "占用空间";

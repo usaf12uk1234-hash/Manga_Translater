@@ -65,6 +65,7 @@ enum BubbleLayout {
     /// 말풍선은 둥글어서 원문 높이를 다 쓰면 테두리에 걸려 폭을 넓힐 수 없다.
     /// 그래서 높이를 몇 단계로 줄여 보며 비교한다.
     /// - Parameters:
+    ///   - neighbors: 다른 번역문이 들어갈 상자. 이쪽으로는 가운데까지만 넓힌다
     ///   - background: 말풍선 바탕 밝기(0~255)
     ///   - unitWidth: 글꼴 크기 1 일 때의 글자 폭
     ///   - lineHeight: 글꼴 크기 1 일 때의 줄 높이
@@ -72,6 +73,7 @@ enum BubbleLayout {
         text: String,
         box: CGRect,
         page: GrayPage?,
+        neighbors: [CGRect] = [],
         background: Int,
         maxFontSize: CGFloat,
         lineHeight: CGFloat,
@@ -86,7 +88,10 @@ enum BubbleLayout {
         var best: (score: CGFloat, fit: Fit)?
         for fraction in [1.0, 0.85, 0.7, 0.55] as [CGFloat] {
             let start = box.insetBy(dx: 0, dy: box.height * (1 - fraction) / 2)
-            let rect = widened(start, page: page, background: background, targetWidth: max(box.width, box.height * 1.1))
+            let rect = widened(
+                start, page: page, neighbors: neighbors, background: background,
+                targetWidth: max(box.width, box.height * 1.1)
+            )
             let area = CGSize(width: rect.width * 0.92, height: rect.height)
             if let (size, lines) = fit(
                 tokens: words, widths: wordWidths, spacesBefore: words.map { _ in true },
@@ -113,7 +118,9 @@ enum BubbleLayout {
     }
 
     /// 바탕색이 이어지는 동안 좌우로 넓힌다. 테두리·그림·다른 글자를 만나면 멈춘다.
-    static func widened(_ rect: CGRect, page: GrayPage?, background: Int, targetWidth: CGFloat) -> CGRect {
+    static func widened(
+        _ rect: CGRect, page: GrayPage?, neighbors: [CGRect] = [], background: Int, targetWidth: CGFloat
+    ) -> CGRect {
         guard let page else { return rect }
         var left = max(0, Int(rect.minX.rounded(.down)))
         var right = min(page.width, Int(rect.maxX.rounded(.up)))
@@ -132,19 +139,59 @@ enum BubbleLayout {
             return true
         }
 
+        // 붙은 말풍선은 사이에 테두리가 없어 밝기만으로는 이웃 글자 자리까지 넓어진다.
+        var leftLimit = 0
+        var rightLimit = page.width
+        for other in neighbors where other.minY < rect.maxY && other.maxY > rect.minY {
+            if other.midX > rect.midX {
+                rightLimit = min(rightLimit, Int((rect.maxX + other.minX) / 2) - 1)
+            } else {
+                leftLimit = max(leftLimit, Int((rect.minX + other.maxX) / 2) + 2)
+            }
+        }
+
         var growsLeft = true
         var growsRight = true
         while growsLeft || growsRight, CGFloat(right - left) < targetWidth {
             if growsLeft {
-                growsLeft = isClear(left - 1)
+                growsLeft = left > leftLimit && isClear(left - 1)
                 if growsLeft { left -= 1 }
             }
             if growsRight {
-                growsRight = isClear(right)
+                growsRight = right < rightLimit && isClear(right)
                 if growsRight { right += 1 }
             }
         }
         return CGRect(x: left, y: bottom, width: right - left, height: top - bottom)
+    }
+
+    /// 서로 걸친 상자를 덜 걸친 방향으로 갈라 번역문이 겹치지 않게 한다.
+    /// 한쪽이 다른 쪽에 거의 들어가 있으면 가르지 않는다(글자를 놓을 자리가 없어진다).
+    static func separated(_ boxes: [CGRect]) -> [CGRect] {
+        var result = boxes
+        for a in result.indices {
+            for b in result.indices where b > a {
+                let overlap = result[a].intersection(result[b])
+                guard !overlap.isNull, overlap.width > 0, overlap.height > 0 else { continue }
+                let widthShare = overlap.width / min(result[a].width, result[b].width)
+                let heightShare = overlap.height / min(result[a].height, result[b].height)
+                guard min(widthShare, heightShare) < 0.8 else { continue }
+                if widthShare <= heightShare {
+                    let (left, right) = result[a].midX <= result[b].midX ? (a, b) : (b, a)
+                    result[left].size.width = overlap.midX - result[left].minX
+                    let end = result[right].maxX
+                    result[right].origin.x = overlap.midX
+                    result[right].size.width = end - overlap.midX
+                } else {
+                    let (low, high) = result[a].midY <= result[b].midY ? (a, b) : (b, a)
+                    result[low].size.height = overlap.midY - result[low].minY
+                    let end = result[high].maxY
+                    result[high].origin.y = overlap.midY
+                    result[high].size.height = end - overlap.midY
+                }
+            }
+        }
+        return result
     }
 
     // MARK: - 줄바꿈

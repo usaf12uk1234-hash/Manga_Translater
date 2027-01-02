@@ -51,6 +51,8 @@ final class AppleTranslationBridge {
     @ObservationIgnored private var hasFallbackNotice = false
     @ObservationIgnored private var hasShownFallbackNotice = false
     private static let maximumHighQualityFailures = 3
+    /// 남은 일본어를 다시 번역하다 실패한 횟수. 쪽마다 기다리지 않도록 몇 번 실패하면 한동안 쉰다.
+    @ObservationIgnored private var retranslateFailures = 0
 
     @ObservationIgnored private let timeLimit: Duration
     @ObservationIgnored private let extraDownloadTime: Duration
@@ -66,7 +68,7 @@ final class AppleTranslationBridge {
         source: TranslationLanguage,
         target: TranslationLanguage
     ) async throws -> [String] {
-        guard Self.supportsHighQuality else { return try await translate(texts, source: source, target: target) }
+        guard !texts.isEmpty, Self.supportsHighQuality else { return try await translate(texts, source: source, target: target) }
         if highQualityLanguages != [source, target] {
             highQualityLanguages = [source, target]
             highQualityFailures = 0
@@ -92,6 +94,41 @@ final class AppleTranslationBridge {
         }
     }
 
+    /// 일부 글만 다른 방식으로 다시 번역한다. 그 방식이 이 기기에 준비되어 있지 않거나 실패하면 nil.
+    func retranslate(
+        _ texts: [String],
+        source: TranslationLanguage,
+        target: TranslationLanguage,
+        highQuality: Bool
+    ) async throws -> [String]? {
+        guard Self.supportsHighQuality else { return nil }
+        guard retranslateFailures < 2 else {
+            retranslateFailures = retranslateFailures < 12 ? retranslateFailures + 1 : 0
+            return nil
+        }
+        // 내려받기 창이 갑자기 뜨지 않도록 이미 있는 것만 쓴다.
+        let from = Self.localeLanguage(for: source) ?? Locale.Language(identifier: "ja")
+        let to = Locale.Language(identifier: target.rawValue)
+        guard await Self.availability(highQuality: highQuality).status(from: from, to: to) == .installed else {
+            return nil
+        }
+        try Task.checkCancellation()
+        // 쪽 전체가 어떤 방식으로 번역됐는지는 바꾸지 않는다.
+        let wasFallback = lastUsedFallback
+        defer { lastUsedFallback = wasFallback }
+        do {
+            let result = try await translate(texts, source: source, target: target, highQuality: highQuality)
+            retranslateFailures = 0
+            return result
+        } catch {
+            // 시스템이 끊은 것(.cancelled)까지 던지면 이미 번역한 쪽 전체를 잃는다.
+            if Task.isCancelled || error is CancellationError { throw error }
+            diag("애플 번역: 남은 일본어 다시 번역 실패 —— \(error)")
+            retranslateFailures += 1
+            return nil
+        }
+    }
+
     /// 기존 방식으로 바꿔 번역했다는 안내를 띄울 때인지. 한 번만 true 를 준다.
     func takeFallbackNotice() -> Bool {
         guard hasFallbackNotice else { return false }
@@ -107,9 +144,9 @@ final class AppleTranslationBridge {
         target: TranslationLanguage,
         highQuality: Bool = false
     ) async throws -> [String] {
+        lastUsedFallback = false
         guard !texts.isEmpty else { return [] }
         guard active == nil else { throw TranslationError.cancelled }
-        lastUsedFallback = false
         let sourceLanguage = Self.localeLanguage(for: source)
         let targetLanguage = Locale.Language(identifier: target.rawValue)
         return try await withCheckedThrowingContinuation { cont in

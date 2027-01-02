@@ -120,6 +120,8 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
     public var usesHighQualityOnDevice: Bool
     /// 추가(2026-12): 내 API 키 번역에 함께 보내는 이름표("원문=번역", 한 줄에 하나).
     public var translationGlossary: String
+    /// 추가(2027-01): 말풍선 밖 효과음·간판을 번역하지 않고 그대로 둘지.
+    public var keepsSoundEffects: Bool
 
     public init(
         readerMode: ReaderMode = .pagedRightToLeft,
@@ -144,8 +146,9 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         cloudServiceBaseURL: String = AppSettings.defaultCloudServiceBaseURL,
         cloudUpgradeURL: String = AppSettings.defaultCloudUpgradeURL,
         preferredLanguages: [String] = ["zh-Hans", "en"],
-        usesHighQualityOnDevice: Bool = true,
-        translationGlossary: String = ""
+        usesHighQualityOnDevice: Bool = false,
+        translationGlossary: String = "",
+        keepsSoundEffects: Bool = true
     ) {
         self.readerMode = readerMode
         self.readerTheme = readerTheme
@@ -171,6 +174,7 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         self.preferredLanguages = preferredLanguages
         self.usesHighQualityOnDevice = usesHighQualityOnDevice
         self.translationGlossary = translationGlossary
+        self.keepsSoundEffects = keepsSoundEffects
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -182,7 +186,7 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         case translationUsesSampledBackground, translationShowsOriginalText
         case translationPrefetchWindow
         case cloudServiceBaseURL, cloudUpgradeURL
-        case usesHighQualityOnDevice, translationGlossary
+        case usesHighQualityOnDevice, translationGlossary, keepsSoundEffects
     }
 
     /// 容错解码：缺失 / 类型不符的字段一律回退到默认值。
@@ -219,6 +223,7 @@ public struct SettingsSnapshot: Codable, Equatable, Sendable {
         self.deepSeekModel = value(String.self, .deepSeekModel, fallback.deepSeekModel)
         self.usesHighQualityOnDevice = value(Bool.self, .usesHighQualityOnDevice, fallback.usesHighQualityOnDevice)
         self.translationGlossary = value(String.self, .translationGlossary, fallback.translationGlossary)
+        self.keepsSoundEffects = value(Bool.self, .keepsSoundEffects, fallback.keepsSoundEffects)
         self.translationUsesSampledBackground = value(
             Bool.self,
             .translationUsesSampledBackground,
@@ -310,6 +315,7 @@ public final class AppSettings: @unchecked Sendable {
         static let deepSeekModel = prefix + "deepSeekModel"
         static let usesHighQualityOnDevice = prefix + "usesHighQualityOnDevice"
         static let translationGlossary = prefix + "translationGlossary"
+        static let keepsSoundEffects = prefix + "keepsSoundEffects"
         static let translationUsesSampledBackground = prefix + "translationUsesSampledBackground"
         static let translationShowsOriginalText = prefix + "translationShowsOriginalText"
         static let translationPrefetchWindow = prefix + "translationPrefetchWindow"
@@ -433,8 +439,9 @@ public final class AppSettings: @unchecked Sendable {
     }
 
     /// 기기 내 번역에서 Apple Intelligence 모델을 우선 쓴다. 쓸 수 없는 기기는 시스템이 기존 모델을 쓴다.
+    /// 실제 만화로 비교했을 때 한자가 남고 오역이 많아 기본은 끈다(2027-01).
     public var usesHighQualityOnDevice: Bool {
-        get { read(Key.usesHighQualityOnDevice, fallback: true) }
+        get { read(Key.usesHighQualityOnDevice, fallback: false) }
         set { write(newValue, for: Key.usesHighQualityOnDevice) }
     }
 
@@ -445,6 +452,12 @@ public final class AppSettings: @unchecked Sendable {
     }
 
     public static let maximumGlossaryLength = 2000
+
+    /// 말풍선 밖 효과음·간판은 번역하지 않고 그림 그대로 둔다(한국어·영어로 번역할 때).
+    public var keepsSoundEffects: Bool {
+        get { read(Key.keepsSoundEffects, fallback: true) }
+        set { write(newValue, for: Key.keepsSoundEffects) }
+    }
 
     /// 自备密钥模式下的服务地址。空值或非法地址回退到默认值。
     public var deepSeekBaseURL: String {
@@ -593,7 +606,8 @@ public final class AppSettings: @unchecked Sendable {
             cloudUpgradeURL: cloudUpgradeURL,
             preferredLanguages: preferredLanguages,
             usesHighQualityOnDevice: usesHighQualityOnDevice,
-            translationGlossary: translationGlossary
+            translationGlossary: translationGlossary,
+            keepsSoundEffects: keepsSoundEffects
         )
     }
 
@@ -616,6 +630,7 @@ public final class AppSettings: @unchecked Sendable {
         deepSeekModel = snapshot.deepSeekModel
         usesHighQualityOnDevice = snapshot.usesHighQualityOnDevice
         translationGlossary = snapshot.translationGlossary
+        keepsSoundEffects = snapshot.keepsSoundEffects
         translationUsesSampledBackground = snapshot.translationUsesSampledBackground
         translationShowsOriginalText = snapshot.translationShowsOriginalText
         translationPrefetchWindow = snapshot.translationPrefetchWindow

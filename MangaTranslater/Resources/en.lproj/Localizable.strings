@@ -271,6 +271,7 @@
 "translation.settings.layout" = "Typesetting";
 "translation.settings.sampledBackground" = "Sample background colour (off: pure white)";
 "translation.settings.showOriginal" = "Also annotate the source text";
+"translation.settings.keepSoundEffects" = "Leave sound effects and signs as drawn";
 "translation.settings.fontScale" = "Translated text scale";
 "translation.settings.cache" = "Translation cache";
 "translation.settings.cacheSize" = "Size on disk";
