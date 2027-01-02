@@ -385,7 +385,7 @@ final class TranslationController {
             guard key == makeKey(job.manga, job.chapterID, job.page) else { throw CancellationError() }
             // 기존 방식으로 대신 번역한 쪽은 이번에만 보여 준다.
             if !isFallback { store.store(image: rendered, lines: translatedLines, for: key) }
-            cacheProbe[key] = true
+            cacheProbe[key] = !isFallback
             putMemory(rendered, for: key)
             completedCount += 1
             let finishedAt = Date()
