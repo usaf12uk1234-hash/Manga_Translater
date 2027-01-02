@@ -458,7 +458,8 @@ final class WebReaderModel: NSObject {
 
     /// 번역한 그림(JPEG). 글자가 없으면 nil.
     private func translate(_ image: UIImage, page: URL?) async throws -> Data? {
-        if !WebAddress.isSameSeries(dialoguePage, page) { recentDialogue = [] }
+        // 주소만으로는 같은 작품인지 알 수 없으므로 같은 페이지 안에서만 이어 준다.
+        if page == nil || dialoguePage != page { recentDialogue = [] }
         dialoguePage = page
         guard let source = Self.upright(image) else { throw TranslationError.imageUnavailable }
         let site = WebAddress.site(of: webView.url) ?? ""

@@ -207,7 +207,7 @@ struct TranslationQualityTests {
         record()
         settings.deepSeekModel = "b"
         record()
-        #expect(names.count == 4)
+        #expect(names.count == (AppleTranslationBridge.supportsHighQuality ? 4 : 3))
     }
 
     @Test("새 설정은 저장·복원되고, 예전 백업에 없으면 기본값이다")
@@ -221,14 +221,19 @@ struct TranslationQualityTests {
         #expect(old.usesHighQualityOnDevice && old.translationGlossary.isEmpty)
     }
 
-    @Test("같은 작품을 이어 볼 때만 앞 대사를 넘긴다")
-    func sameSeries() {
-        func same(_ a: String, _ b: String) -> Bool { WebAddress.isSameSeries(URL(string: a), URL(string: b)) }
-        #expect(same("https://a.test/m/1/p1", "https://a.test/m/1/p2"))
-        #expect(same("https://a.test/view?id=1", "https://a.test/view?id=1"))
-        #expect(!same("https://a.test/view?id=1", "https://a.test/view?id=2"))
-        #expect(!same("https://a.test/100", "https://a.test/200"))
-        #expect(!same("https://a.test/m/1", "https://b.test/m/1"))
-        #expect(!WebAddress.isSameSeries(nil, nil))
+    @Test("백업할 설정에 새 설정도 들어가 복원해도 그대로다")
+    func snapshotKeepsNewSettings() throws {
+        let suite = "TranslationQualityTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.usesHighQualityOnDevice = false
+        settings.translationGlossary = "太郎=타로"
+        let saved = settings.snapshot()
+        settings.resetToDefaults()
+        #expect(settings.usesHighQualityOnDevice && settings.translationGlossary.isEmpty)
+        settings.apply(saved)
+        #expect(!settings.usesHighQualityOnDevice)
+        #expect(settings.translationGlossary == "太郎=타로")
     }
 }

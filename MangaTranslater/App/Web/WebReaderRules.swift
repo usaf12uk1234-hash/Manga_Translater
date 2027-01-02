@@ -110,15 +110,6 @@ enum WebAddress {
             || (a == 172 && (16...31).contains(b)) || (a == 100 && (64...127).contains(b))
     }
 
-    /// 같은 작품을 이어 보는 중으로 볼 수 있는지. 앞 대사를 참고로 넘길 때 쓴다.
-    /// 주소만으로는 확실하지 않으므로, 같은 페이지이거나 같은 폴더 안일 때만 그렇다고 본다.
-    static func isSameSeries(_ a: URL?, _ b: URL?) -> Bool {
-        guard let a, let b, let site = origin(of: a), site == origin(of: b) else { return false }
-        if a.path == b.path { return a.query == b.query }
-        let folder = a.deletingLastPathComponent().path
-        return folder != "/" && folder == b.deletingLastPathComponent().path
-    }
-
     /// 그림을 나눠 보관할 때 쓰는 페이지의 출처. 알 수 없으면 nil(보관하지 않는다).
     static func origin(of page: URL?) -> String? {
         guard let page, isWeb(page), let scheme = page.scheme?.lowercased(),

@@ -591,7 +591,9 @@ public final class AppSettings: @unchecked Sendable {
             translationPrefetchWindow: translationPrefetchWindow,
             cloudServiceBaseURL: cloudServiceBaseURL,
             cloudUpgradeURL: cloudUpgradeURL,
-            preferredLanguages: preferredLanguages
+            preferredLanguages: preferredLanguages,
+            usesHighQualityOnDevice: usesHighQualityOnDevice,
+            translationGlossary: translationGlossary
         )
     }
 

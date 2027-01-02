@@ -143,7 +143,10 @@ extension AppSettings {
     /// 같은 번역 방식 안에서 결과를 바꾸는 것(모델, 품질). 방식끼리 비교할 수 있게 저장본을 나눈다.
     var translationEngine: String {
         switch translationBackend {
-        case .appleOnDevice: return usesHighQualityOnDevice ? "high" : ""
+        case .appleOnDevice:
+            // 예전 iOS 에서는 설정과 상관없이 같은 모델을 쓴다.
+            if #available(iOS 26.4, *), usesHighQualityOnDevice { return "high" }
+            return ""
         case .bringYourOwnKey: return deepSeekBaseURL + "#" + deepSeekModel
         case .cloudService: return ""
         }
