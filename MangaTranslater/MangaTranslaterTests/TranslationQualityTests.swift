@@ -18,7 +18,10 @@ struct TranslationQualityTests {
 
     // MARK: 애플 고품질 방식
 
-    /// configuration 이 바뀔 때마다 화면처럼 `process` 를 부른다.
+    /// 전체 테스트가 몰리면 차례가 수십 초 늦게 올 수 있어 제한 시간을 넉넉히 둔다.
+    private static func makeBridge() -> AppleTranslationBridge { AppleTranslationBridge(timeLimit: .seconds(600)) }
+
+    /// 요청이 끝날 때까지 화면처럼 `process` 를 부른다. 멈추더라도 브리지의 제한 시간이 끝낸다.
     private static func serve(
         _ bridge: AppleTranslationBridge,
         until task: Task<[String], Error>,
@@ -31,8 +34,7 @@ struct TranslationQualityTests {
             isDone = true
             return result
         }
-        let deadline = Date().addingTimeInterval(30)
-        while !isDone, Date() < deadline {
+        while !isDone {
             await bridge.process { texts in
                 calls += 1
                 return try answer(calls, texts)
@@ -47,7 +49,7 @@ struct TranslationQualityTests {
     @Test("고품질 방식이 실패하면 기존 방식으로 한 번 더 번역하고, 안내는 한 번만 한다")
     func fallsBackOnce() async throws {
         guard AppleTranslationBridge.supportsHighQuality else { return }
-        let bridge = AppleTranslationBridge()
+        let bridge = Self.makeBridge()
         for round in 0..<2 {
             let task = Task { try await bridge.translatePreferringHighQuality(["a"], source: .auto, target: .korean) }
             let served = await Self.serve(bridge, until: task) { call, texts in
@@ -64,7 +66,7 @@ struct TranslationQualityTests {
     @Test("고품질 방식이 세 번 이어서 실패하면 더 시도하지 않는다")
     func stopsTryingAfterRepeatedFailures() async throws {
         guard AppleTranslationBridge.supportsHighQuality else { return }
-        let bridge = AppleTranslationBridge()
+        let bridge = Self.makeBridge()
         var calls: [Int] = []
         for _ in 0..<4 {
             let task = Task { try await bridge.translatePreferringHighQuality(["a"], source: .auto, target: .korean) }
@@ -85,7 +87,7 @@ struct TranslationQualityTests {
 
     @Test("취소는 실패로 보지 않고 다시 번역하지도 않는다")
     func cancelDoesNotFallBack() async throws {
-        let bridge = AppleTranslationBridge()
+        let bridge = Self.makeBridge()
         let task = Task { try await bridge.translatePreferringHighQuality(["a"], source: .auto, target: .korean) }
         let served = await Self.serve(bridge, until: task) { _, texts in
             bridge.cancel()

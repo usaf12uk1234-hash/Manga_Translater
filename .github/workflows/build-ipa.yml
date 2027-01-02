@@ -222,6 +222,7 @@ jobs:
             -skip-testing:MangaTranslaterTests/MangaOCRTests \
             -skip-testing:MangaTranslaterTests/TranslationControllerTests \
             -skip-testing:MangaTranslaterTests/AppleTranslationBridgeTests \
+            -skip-testing:MangaTranslaterTests/TranslationQualityTests \
             -skip-testing:MangaTranslaterTests/JSSourceRuntimeTests \
             2>&1 | tee /tmp/unit-tests.log
           # 守卫：一条都没跑（选择器写坏 / 构建失败被吞掉）必须红
@@ -236,7 +237,7 @@ jobs:
           set +e -o pipefail
           FAILED=0
           : > /tmp/timing-tests.log
-          for suite in TranslationControllerTests AppleTranslationBridgeTests JSSourceRuntimeTests; do
+          for suite in TranslationControllerTests AppleTranslationBridgeTests TranslationQualityTests JSSourceRuntimeTests; do
             xcodebuild test \
               -project "MangaTranslater.xcodeproj" \
               -scheme "MangaTranslater" \
