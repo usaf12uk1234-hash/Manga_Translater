@@ -19,6 +19,8 @@ struct WebReaderView: View {
     @State private var isClearing = false
     @State private var isOnScreen = false
     @State private var isEditingBlockList = false
+    @State private var isShowingBookmarks = false
+    @State private var bookmarks = WebBookmarks()
     @FocusState private var isEditingAddress: Bool
 
     var body: some View {
@@ -91,6 +93,9 @@ struct WebReaderView: View {
                 onChanged: { model.reloadForBlockList() }
             )
         }
+        .sheet(isPresented: $isShowingBookmarks) {
+            WebBookmarkList(bookmarks: bookmarks) { model.open($0.address) }
+        }
         .disabled(isClearing)
     }
 
@@ -108,7 +113,9 @@ struct WebReaderView: View {
     }
 
     private func addressBar(_ model: WebReaderModel) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
+            Button { isShowingBookmarks = true } label: { Image(systemName: "book") }
+                .accessibilityLabel(L("web.bookmarks"))
             TextField(L("web.address"), text: $address)
                 .keyboardType(.webSearch)
                 .textInputAutocapitalization(.never)
@@ -124,6 +131,12 @@ struct WebReaderView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(L("web.clear"))
             } else {
+                let isSaved = bookmarks.contains(model.pageURL)
+                Button { bookmarks.toggle(model.pageURL, title: model.webView.title) } label: {
+                    Image(systemName: isSaved ? "star.fill" : "star")
+                }
+                .disabled(model.pageURL == nil || model.isLoading)
+                .accessibilityLabel(L(isSaved ? "web.bookmarks.remove" : "web.bookmarks.add"))
                 Button { model.reloadOrStop() } label: {
                     Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
                 }

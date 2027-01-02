@@ -493,7 +493,13 @@
 "web.dismiss" = "关闭";
 "web.clearData" = "清除浏览记录和 Cookie";
 "web.clearData.confirm" = "清除";
-"web.clearData.message" = "将清除网页标签中的访问记录、Cookie 和网站数据。你会从已登录的网站退出。";
+"web.clearData.message" = "将清除网页标签中的访问记录、Cookie 和网站数据。你会从已登录的网站退出。书签会保留。";
+"web.bookmarks" = "书签";
+"web.bookmarks.add" = "添加书签";
+"web.bookmarks.remove" = "移除书签";
+"web.bookmarks.rename" = "重命名";
+"web.bookmarks.empty" = "没有书签";
+"web.bookmarks.emptyMessage" = "点按地址旁的星标即可保存当前页面。";
 "web.blocked" = "已阻止跳转到其他网站";
 "web.openAnyway" = "打开";
 "web.start.title" = "翻译阅读网页漫画";

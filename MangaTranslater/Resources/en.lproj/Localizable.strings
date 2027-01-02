@@ -493,7 +493,13 @@
 "web.dismiss" = "Dismiss";
 "web.clearData" = "Clear history and cookies";
 "web.clearData.confirm" = "Clear";
-"web.clearData.message" = "Removes visited pages, cookies and saved website data in the Web tab. You will be signed out of websites.";
+"web.clearData.message" = "Removes visited pages, cookies and saved website data in the Web tab. You will be signed out of websites. Bookmarks are kept.";
+"web.bookmarks" = "Bookmarks";
+"web.bookmarks.add" = "Add bookmark";
+"web.bookmarks.remove" = "Remove bookmark";
+"web.bookmarks.rename" = "Rename";
+"web.bookmarks.empty" = "No bookmarks";
+"web.bookmarks.emptyMessage" = "Tap the star next to the address to save the current page.";
 "web.blocked" = "Blocked a move to another site";
 "web.openAnyway" = "Open";
 "web.start.title" = "Read web comics translated";

@@ -493,7 +493,13 @@
 "web.dismiss" = "닫기";
 "web.clearData" = "방문 기록과 쿠키 지우기";
 "web.clearData.confirm" = "지우기";
-"web.clearData.message" = "웹 탭에서 연 페이지 기록, 쿠키, 저장된 사이트 자료를 지웁니다. 로그인한 사이트에서는 로그아웃됩니다.";
+"web.clearData.message" = "웹 탭에서 연 페이지 기록, 쿠키, 저장된 사이트 자료를 지웁니다. 로그인한 사이트에서는 로그아웃됩니다. 북마크는 남습니다.";
+"web.bookmarks" = "북마크";
+"web.bookmarks.add" = "북마크에 추가";
+"web.bookmarks.remove" = "북마크에서 빼기";
+"web.bookmarks.rename" = "이름 바꾸기";
+"web.bookmarks.empty" = "북마크가 없어요";
+"web.bookmarks.emptyMessage" = "주소창 옆의 별을 누르면 보고 있는 페이지가 저장됩니다.";
 "web.blocked" = "다른 사이트로 넘어가려는 것을 막았어요";
 "web.openAnyway" = "열기";
 "web.start.title" = "웹 만화를 번역해서 보기";
