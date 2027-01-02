@@ -102,6 +102,8 @@ enum BubbleEraser {
             }
             return false
         }
+        // 빈 여유 픽셀까지 기준으로 삼으면 테두리 너머로 한 칸 더 번진다
+        let erasedInk = isInk.indices.map { isInk[$0] && erases[$0] }
         var result: [CGRect] = []
         for y in 0..<rows {
             var runStart: Int?
@@ -111,7 +113,7 @@ enum BubbleEraser {
                     let index = y * columns + x
                     shouldErase = erases[index]
                     if !isInk[index], zone[index] < 2 {
-                        shouldErase = (shouldErase || isNextTo(erases, x, y)) && !isNextTo(keeps, x, y)
+                        shouldErase = (shouldErase || isNextTo(erasedInk, x, y)) && !isNextTo(keeps, x, y)
                     }
                 }
                 if shouldErase {
